@@ -1,24 +1,14 @@
 <img src="assets/icon.svg" width="64" height="64" alt="Kova">
 
-# Kova — Workouts and progress on Android
+# Kova
 
-A native Android workout log built with Kotlin, Jetpack Compose, Material 3, and Room.
+A native Android workout tracker built with Kotlin, Jetpack Compose, Material 3, and Room. Kova is designed to log gym sessions quickly and show clear strength progress over time.
 
-## Features
+## What it does
 
-- Create custom training days like Push, Pull, and Legs. Choose a daily exercise target.
-- Complete all required exercises, then pick optional exercises to reach your goal.
-- Record weight, sets, reps, bodyweight, or added weight. Refer to your last workout and adjust by 2.5 kg or one rep.
-- Start a floating rest timer after each set, choose a preset, or adjust the countdown by 15 seconds. Get a vibration or sound when time is up.
-- Compare estimated one-rep max, peak weight, volume, and reps on interactive charts. Track personal records and plateaus.
-- Review your weekly training goal, streaks, and session details in a Monday-to-Sunday calendar.
-- Store data locally in Room and export a complete JSON backup. The project includes a foundation for Google Drive sync using `appDataFolder`.
-
-## Build an APK
-
-```powershell
-$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
-.\gradlew.bat :app:assembleRelease
-```
-
-The release APK is written to `app/build/outputs/apk/release/app-release.apk`. Debug builds use `app/build/outputs/apk/debug/app-debug.apk`.
+- **Custom routines:** Organize training days (such as Push, Pull, Legs, or your own split) with required and optional exercises and a daily exercise target.
+- **Guided workout logging:** Track sets, reps, and weight (or bodyweight/added load) with your last session shown as reference and quick-adjust controls.
+- **Floating rest timer:** Automatically starts a compact rest timer pill after each set, with quick time adjustments and sound/haptic alerts.
+- **Progress charts:** View trends for estimated 1RM, max weight, total volume, and reps, with automatic personal record (PR) and plateau detection.
+- **Weekly calendar:** See workout streaks and weekly consistency at a glance based on your weekly training goal.
+- **Local-first data:** Stores everything offline in SQLite (Room) with full JSON backup and export support.
