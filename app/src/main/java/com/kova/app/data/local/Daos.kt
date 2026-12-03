@@ -27,6 +27,12 @@ interface RoutineDayDao {
     @Update
     suspend fun update(entity: RoutineDayEntity)
 
+    @Query("UPDATE routine_days SET sortOrder = :sortOrder WHERE id = :id")
+    suspend fun updateSortOrder(id: Long, sortOrder: Int)
+
+    @Query("UPDATE routine_days SET includeInRotation = :includeInRotation WHERE id = :id")
+    suspend fun updateIncludeInRotation(id: Long, includeInRotation: Boolean)
+
     @Query("UPDATE routine_days SET isArchived = 1 WHERE id = :id")
     suspend fun archive(id: Long)
 
@@ -39,6 +45,9 @@ interface ExerciseDao {
     @Query("SELECT * FROM exercises WHERE isArchived = 0 ORDER BY isMandatory DESC, sortOrder ASC, id ASC")
     fun observeAllActiveExercises(): Flow<List<ExerciseEntity>>
 
+    @Query("SELECT * FROM exercises ORDER BY routineDayId ASC, sortOrder ASC, id ASC")
+    fun observeAllExercises(): Flow<List<ExerciseEntity>>
+
     @Query("SELECT * FROM exercises WHERE routineDayId = :routineDayId AND isArchived = 0 ORDER BY isMandatory DESC, sortOrder ASC, id ASC")
     fun observeExercisesForRoutine(routineDayId: Long): Flow<List<ExerciseEntity>>
 
@@ -47,6 +56,9 @@ interface ExerciseDao {
 
     @Query("SELECT * FROM exercises ORDER BY routineDayId ASC, sortOrder ASC, id ASC")
     suspend fun getAllExercisesOnce(): List<ExerciseEntity>
+
+    @Query("SELECT * FROM exercises WHERE linkedGroupId = :groupId")
+    suspend fun getExercisesByLinkedGroup(groupId: String): List<ExerciseEntity>
 
     @Query("SELECT * FROM exercises WHERE id = :id")
     suspend fun getById(id: Long): ExerciseEntity?
@@ -68,6 +80,15 @@ interface ExerciseDao {
 
     @Query("UPDATE exercises SET manualOneRmKg = :oneRmKg, manualOneRmDateEpochDay = :dateEpochDay WHERE id = :exerciseId")
     suspend fun updateManualOneRm(exerciseId: Long, oneRmKg: Double?, dateEpochDay: Long?)
+
+    @Query("UPDATE exercises SET manualOneRmKg = :oneRmKg, manualOneRmDateEpochDay = :dateEpochDay WHERE linkedGroupId = :groupId")
+    suspend fun updateManualOneRmForGroup(groupId: String, oneRmKg: Double?, dateEpochDay: Long?)
+
+    @Query("UPDATE exercises SET linkedGroupId = :groupId WHERE id = :exerciseId")
+    suspend fun updateLinkedGroupId(exerciseId: Long, groupId: String?)
+
+    @Query("UPDATE exercises SET linkedGroupId = :newGroupId WHERE linkedGroupId = :oldGroupId")
+    suspend fun replaceLinkedGroupId(oldGroupId: String, newGroupId: String)
 
     @Query("UPDATE exercises SET isArchived = 1 WHERE id = :id")
     suspend fun archive(id: Long)

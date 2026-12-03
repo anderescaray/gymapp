@@ -90,6 +90,7 @@ object KovaBackupCodec {
         put("colorHex", r.colorHex)
         put("targetExerciseCount", r.targetExerciseCount)
         put("sortOrder", r.sortOrder)
+        put("includeInRotation", r.includeInRotation)
         put("isArchived", r.isArchived)
         put("createdAtEpochMillis", r.createdAtEpochMillis)
     }
@@ -100,6 +101,7 @@ object KovaBackupCodec {
         colorHex = o.optString("colorHex", "#C6F635"),
         targetExerciseCount = o.optInt("targetExerciseCount", 5),
         sortOrder = o.optInt("sortOrder", 0),
+        includeInRotation = o.optBoolean("includeInRotation", true),
         isArchived = o.optBoolean("isArchived", false),
         createdAtEpochMillis = o.optLong("createdAtEpochMillis", System.currentTimeMillis())
     )
@@ -114,6 +116,7 @@ object KovaBackupCodec {
         if (e.defaultRestSeconds != null) put("defaultRestSeconds", e.defaultRestSeconds)
         if (e.manualOneRmKg != null) put("manualOneRmKg", e.manualOneRmKg)
         if (e.manualOneRmDateEpochDay != null) put("manualOneRmDateEpochDay", e.manualOneRmDateEpochDay)
+        if (!e.linkedGroupId.isNullOrBlank()) put("linkedGroupId", e.linkedGroupId)
         put("sortOrder", e.sortOrder)
         put("isArchived", e.isArchived)
         put("createdAtEpochMillis", e.createdAtEpochMillis)
@@ -132,6 +135,9 @@ object KovaBackupCodec {
         } else null,
         manualOneRmDateEpochDay = if (o.has("manualOneRmDateEpochDay") && !o.isNull("manualOneRmDateEpochDay")) {
             o.optLong("manualOneRmDateEpochDay")
+        } else null,
+        linkedGroupId = if (o.has("linkedGroupId") && !o.isNull("linkedGroupId")) {
+            o.optString("linkedGroupId").takeIf { it.isNotBlank() }
         } else null,
         sortOrder = o.optInt("sortOrder", 0),
         isArchived = o.optBoolean("isArchived", false),

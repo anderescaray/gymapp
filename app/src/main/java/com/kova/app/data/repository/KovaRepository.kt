@@ -10,6 +10,7 @@ import com.kova.app.data.local.WorkoutSetEntity
 import com.kova.app.data.local.toDomain
 import com.kova.app.data.local.toEntity
 import com.kova.app.domain.logic.DayGoalEvaluator
+import com.kova.app.domain.logic.ExerciseLinkResolver
 import com.kova.app.domain.logic.ProgressAnalyticsEngine
 import com.kova.app.domain.model.AccentPalette
 import com.kova.app.domain.model.Exercise
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
+import java.util.UUID
 
 data class FinishedWorkoutSummary(
     val sessionId: Long,
@@ -64,6 +66,9 @@ class KovaRepository(
             )
         }
     }
+
+    val allExercisesFlow: Flow<List<Exercise>> = exerciseDao.observeAllExercises()
+        .map { list -> list.map { it.toDomain() } }
 
     val allSessionsFlow: Flow<List<WorkoutSession>> = sessionDao.observeAllSessions()
         .map { list -> list.map { it.toDomain() } }
@@ -110,17 +115,20 @@ class KovaRepository(
     suspend fun createRoutineDay(
         name: String,
         colorHex: String,
-        targetExerciseCount: Int
+        targetExerciseCount: Int,
+        includeInRotation: Boolean = true
     ): Long {
         val trimmed = name.trim()
         require(trimmed.isNotEmpty())
         val existing = routineDao.getAllRoutinesOnce().filterNot { it.isArchived }
+        val nextOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
         return routineDao.insert(
             RoutineDayEntity(
                 name = trimmed,
                 colorHex = colorHex,
                 targetExerciseCount = targetExerciseCount.coerceAtLeast(1),
-                sortOrder = existing.size,
+                sortOrder = nextOrder,
+                includeInRotation = includeInRotation,
                 isArchived = false,
                 createdAtEpochMillis = System.currentTimeMillis()
             )
@@ -129,6 +137,15 @@ class KovaRepository(
 
     suspend fun updateRoutineDay(routine: RoutineDay) {
         routineDao.update(routine.copy(name = routine.name.trim()).toEntity())
+    }
+
+    suspend fun reorderRoutines(orderedRoutineIds: List<Long>) {
+        if (orderedRoutineIds.isEmpty()) return
+        database.withTransaction {
+            orderedRoutineIds.forEachIndexed { index, routineId ->
+                routineDao.updateSortOrder(routineId, index)
+            }
+        }
     }
 
     suspend fun archiveRoutineDay(routineId: Long) {
@@ -141,11 +158,45 @@ class KovaRepository(
         isMandatory: Boolean,
         isBodyweight: Boolean = false,
         notes: String = "",
-        defaultRestSeconds: Int? = null
-    ): Long {
+        defaultRestSeconds: Int? = null,
+        linkWithExerciseId: Long? = null
+    ): Long = database.withTransaction {
         val trimmed = name.trim()
         require(trimmed.isNotEmpty())
         val existing = exerciseDao.getExercisesForRoutineOnce(routineDayId)
+
+        var resolvedGroupId: String? = null
+        var inheritedOneRmKg: Double? = null
+        var inheritedOneRmDate: Long? = null
+
+        if (linkWithExerciseId != null) {
+            val peer = exerciseDao.getById(linkWithExerciseId)
+            if (peer != null && !peer.isArchived && peer.routineDayId != routineDayId) {
+                val peerGroup = peer.linkedGroupId?.takeIf { it.isNotBlank() }
+                val groupMembers = if (peerGroup != null) {
+                    exerciseDao.getExercisesByLinkedGroup(peerGroup)
+                } else {
+                    listOf(peer)
+                }
+                val hasRoutineConflict = groupMembers.any { !it.isArchived && it.routineDayId == routineDayId }
+                if (!hasRoutineConflict) {
+                    val groupId = peerGroup ?: UUID.randomUUID().toString()
+                    if (peerGroup == null) {
+                        exerciseDao.updateLinkedGroupId(peer.id, groupId)
+                    }
+                    resolvedGroupId = groupId
+                    val bestRm = groupMembers
+                        .filter { it.manualOneRmKg != null }
+                        .maxWithOrNull(
+                            compareBy<ExerciseEntity> { it.manualOneRmKg ?: 0.0 }
+                                .thenBy { it.manualOneRmDateEpochDay ?: Long.MIN_VALUE }
+                        )
+                    inheritedOneRmKg = bestRm?.manualOneRmKg
+                    inheritedOneRmDate = bestRm?.manualOneRmDateEpochDay
+                }
+            }
+        }
+
         val newId = exerciseDao.insert(
             ExerciseEntity(
                 routineDayId = routineDayId,
@@ -154,6 +205,9 @@ class KovaRepository(
                 isBodyweight = isBodyweight,
                 notes = notes.trim(),
                 defaultRestSeconds = defaultRestSeconds,
+                manualOneRmKg = inheritedOneRmKg,
+                manualOneRmDateEpochDay = inheritedOneRmDate,
+                linkedGroupId = resolvedGroupId,
                 sortOrder = existing.size,
                 isArchived = false,
                 createdAtEpochMillis = System.currentTimeMillis()
@@ -167,7 +221,75 @@ class KovaRepository(
                 routineDao.update(routine.copy(targetExerciseCount = mandatoryCount))
             }
         }
-        return newId
+        newId
+    }
+
+    suspend fun linkExercises(exerciseId: Long, targetExerciseId: Long): Boolean = database.withTransaction {
+        val exA = exerciseDao.getById(exerciseId) ?: return@withTransaction false
+        val exB = exerciseDao.getById(targetExerciseId) ?: return@withTransaction false
+        if (exA.id == exB.id || exA.routineDayId == exB.routineDayId) return@withTransaction false
+
+        val groupA = exA.linkedGroupId?.takeIf { it.isNotBlank() }
+        val groupB = exB.linkedGroupId?.takeIf { it.isNotBlank() }
+        if (groupA != null && groupA == groupB) return@withTransaction true
+
+        val membersA = if (groupA != null) exerciseDao.getExercisesByLinkedGroup(groupA) else listOf(exA)
+        val membersB = if (groupB != null) exerciseDao.getExercisesByLinkedGroup(groupB) else listOf(exB)
+
+        val activeRoutinesA = membersA.filterNot { it.isArchived }.map { it.routineDayId }.toSet()
+        val activeRoutinesB = membersB.filterNot { it.isArchived }.map { it.routineDayId }.toSet()
+        if (activeRoutinesA.intersect(activeRoutinesB).isNotEmpty()) {
+            return@withTransaction false
+        }
+
+        val finalGroupId = when {
+            groupA != null && groupB != null -> {
+                exerciseDao.replaceLinkedGroupId(oldGroupId = groupB, newGroupId = groupA)
+                groupA
+            }
+            groupA != null -> {
+                exerciseDao.updateLinkedGroupId(exB.id, groupA)
+                groupA
+            }
+            groupB != null -> {
+                exerciseDao.updateLinkedGroupId(exA.id, groupB)
+                groupB
+            }
+            else -> {
+                val created = UUID.randomUUID().toString()
+                exerciseDao.updateLinkedGroupId(exA.id, created)
+                exerciseDao.updateLinkedGroupId(exB.id, created)
+                created
+            }
+        }
+
+        // Keep manual 1RM synchronized across the newly unified group
+        val allMembers = exerciseDao.getExercisesByLinkedGroup(finalGroupId)
+        val bestRm = allMembers
+            .filter { it.manualOneRmKg != null }
+            .maxWithOrNull(
+                compareBy<ExerciseEntity> { it.manualOneRmKg ?: 0.0 }
+                    .thenBy { it.manualOneRmDateEpochDay ?: Long.MIN_VALUE }
+            )
+        if (bestRm != null) {
+            exerciseDao.updateManualOneRmForGroup(
+                groupId = finalGroupId,
+                oneRmKg = bestRm.manualOneRmKg,
+                dateEpochDay = bestRm.manualOneRmDateEpochDay
+            )
+        }
+        true
+    }
+
+    suspend fun unlinkExercise(exerciseId: Long): Boolean = database.withTransaction {
+        val ex = exerciseDao.getById(exerciseId) ?: return@withTransaction false
+        val oldGroup = ex.linkedGroupId?.takeIf { it.isNotBlank() } ?: return@withTransaction false
+        exerciseDao.updateLinkedGroupId(ex.id, null)
+        val remaining = exerciseDao.getExercisesByLinkedGroup(oldGroup)
+        if (remaining.size == 1) {
+            exerciseDao.updateLinkedGroupId(remaining.first().id, null)
+        }
+        true
     }
 
     suspend fun updateExercise(exercise: Exercise) {
@@ -185,13 +307,24 @@ class KovaRepository(
         exerciseId: Long,
         oneRmKg: Double?,
         dateEpochDay: Long? = LocalDate.now().toEpochDay()
-    ) {
+    ) = database.withTransaction {
         val sanitized = oneRmKg?.takeIf { it.isFinite() && it > 0.0 }?.coerceAtMost(2000.0)
-        exerciseDao.updateManualOneRm(
-            exerciseId = exerciseId,
-            oneRmKg = sanitized,
-            dateEpochDay = if (sanitized != null) (dateEpochDay ?: LocalDate.now().toEpochDay()) else null
-        )
+        val effectiveDate = if (sanitized != null) (dateEpochDay ?: LocalDate.now().toEpochDay()) else null
+        val exercise = exerciseDao.getById(exerciseId)
+        val groupId = exercise?.linkedGroupId?.takeIf { it.isNotBlank() }
+        if (groupId != null) {
+            exerciseDao.updateManualOneRmForGroup(
+                groupId = groupId,
+                oneRmKg = sanitized,
+                dateEpochDay = effectiveDate
+            )
+        } else {
+            exerciseDao.updateManualOneRm(
+                exerciseId = exerciseId,
+                oneRmKg = sanitized,
+                dateEpochDay = effectiveDate
+            )
+        }
     }
 
     suspend fun archiveExercise(exerciseId: Long) {
@@ -343,7 +476,8 @@ class KovaRepository(
         )
         sessionDao.update(updated)
 
-        // Identify PRs achieved during this session
+        // Identify PRs achieved during this session (accounting for linked exercises across routines)
+        val allExercises = exerciseDao.getAllExercisesOnce().map { it.toDomain() }
         val allPriorSets = setDao.getAllSetsOnce()
             .filter { it.sessionId != sessionId && it.isCompleted && it.reps > 0 }
             .map { it.toDomain() }
@@ -352,7 +486,8 @@ class KovaRepository(
         val prNames = mutableListOf<String>()
         completedSets.groupBy { it.exerciseId }.forEach { (exId, exSets) ->
             if (exId == null) return@forEach
-            val prior = allPriorSets[exId].orEmpty()
+            val equivalentIds = ExerciseLinkResolver.equivalentExerciseIds(exId, allExercises)
+            val prior = equivalentIds.flatMap { id -> allPriorSets[id].orEmpty() }
             if (prior.isNotEmpty()) {
                 val achievedPr = exSets.any { s ->
                     ProgressAnalyticsEngine.isSetNewPr(

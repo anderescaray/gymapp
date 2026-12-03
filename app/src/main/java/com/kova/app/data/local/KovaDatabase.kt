@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WorkoutSessionEntity::class,
         WorkoutSetEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class KovaDatabase : RoomDatabase() {
@@ -34,6 +34,14 @@ abstract class KovaDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE routine_days ADD COLUMN includeInRotation INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE exercises ADD COLUMN linkedGroupId TEXT")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_exercises_linkedGroupId ON exercises (linkedGroupId)")
+            }
+        }
+
         fun getInstance(context: Context): KovaDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -41,7 +49,7 @@ abstract class KovaDatabase : RoomDatabase() {
                     KovaDatabase::class.java,
                     "kova_gym.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

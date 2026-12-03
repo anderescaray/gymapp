@@ -56,6 +56,7 @@ fun InteractiveProgressChart(
     unit: WeightUnit,
     isBodyweightExercise: Boolean,
     isPureBodyweightSeries: Boolean,
+    showRoutineTag: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val colors = KovaTheme.colors
@@ -126,8 +127,11 @@ fun InteractiveProgressChart(
                         )
                     }
                 }
+                val routinePrefix = if (showRoutineTag && selectedPoint.routineDayName.isNotBlank()) {
+                    "${selectedPoint.routineDayName} · "
+                } else ""
                 Text(
-                    text = "${selectedPoint.date.format(fullDateFormatter)} · Mejor serie: ${selectedPoint.bestSetDescription}",
+                    text = "${selectedPoint.date.format(fullDateFormatter)} · ${routinePrefix}Mejor serie: ${selectedPoint.bestSetDescription}",
                     style = MaterialTheme.typography.bodySmall.tabular(),
                     color = colors.inkSecondary
                 )

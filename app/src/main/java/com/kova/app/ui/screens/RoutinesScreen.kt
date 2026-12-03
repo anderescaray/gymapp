@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,15 +21,20 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kova.app.domain.logic.LinkableExerciseOption
 import com.kova.app.domain.model.Exercise
 import com.kova.app.domain.model.ExerciseAnalytics
 import com.kova.app.domain.model.ProgressTrend
@@ -66,12 +74,30 @@ import com.kova.app.ui.theme.tabular
 fun RoutinesScreen(
     routines: List<RoutineWithExercises>,
     hasActiveSession: Boolean,
-    onCreateRoutineDay: (name: String, colorHex: String, targetCount: Int) -> Unit,
+    onCreateRoutineDay: (name: String, colorHex: String, targetCount: Int, includeInRotation: Boolean) -> Unit,
+    onReorderRoutines: (orderedRoutineIds: List<Long>) -> Unit,
     onOpenRoutineDetail: (Long) -> Unit,
     onStartWorkout: (Long) -> Unit
 ) {
     val colors = KovaTheme.colors
     var showCreateSheet by remember { mutableStateOf(false) }
+    var isReordering by remember { mutableStateOf(false) }
+
+    val rotationRoutines = remember(routines) {
+        routines.filter { it.routine.includeInRotation }
+    }
+    val extraRoutines = remember(routines) {
+        routines.filterNot { it.routine.includeInRotation }
+    }
+
+    fun moveRotationRoutine(index: Int, delta: Int) {
+        val target = index + delta
+        if (target !in rotationRoutines.indices) return
+        val mutable = rotationRoutines.map { it.routine.id }.toMutableList()
+        val moved = mutable.removeAt(index)
+        mutable.add(target, moved)
+        onReorderRoutines(mutable + extraRoutines.map { it.routine.id })
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -151,13 +177,92 @@ fun RoutinesScreen(
                 }
             }
         } else {
-            items(routines, key = { it.routine.id }) { wrapper ->
-                RoutineSummaryCard(
-                    wrapper = wrapper,
-                    canQuickStart = !hasActiveSession,
-                    onClick = { onOpenRoutineDetail(wrapper.routine.id) },
-                    onStart = { onStartWorkout(wrapper.routine.id) }
-                )
+            if (rotationRoutines.isNotEmpty()) {
+                item {
+                    KovaSectionHeader(
+                        title = "Rotación habitual (${rotationRoutines.size})",
+                        trailing = {
+                            if (rotationRoutines.size >= 2) {
+                                Surface(
+                                    shape = RoundedCornerShape(100.dp),
+                                    color = if (isReordering) colors.accentSoft else colors.surfaceTonal,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(100.dp))
+                                        .clickable { isReordering = !isReordering }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SwapVert,
+                                            contentDescription = null,
+                                            tint = if (isReordering) colors.accentText else colors.inkSecondary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = if (isReordering) "Listo" else "Ordenar",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (isReordering) colors.accentText else colors.inkSecondary
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = "Orden de Siguiente día",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.inkTertiary
+                                )
+                            }
+                        }
+                    )
+                }
+                itemsIndexed(rotationRoutines, key = { _, it -> it.routine.id }) { idx, wrapper ->
+                    RoutineSummaryCard(
+                        wrapper = wrapper,
+                        rotationOrderNumber = if (rotationRoutines.size > 1) idx + 1 else null,
+                        isExtraDay = false,
+                        isReordering = isReordering,
+                        canMoveUp = idx > 0,
+                        canMoveDown = idx < rotationRoutines.lastIndex,
+                        onMoveUp = { moveRotationRoutine(idx, -1) },
+                        onMoveDown = { moveRotationRoutine(idx, +1) },
+                        canQuickStart = !hasActiveSession,
+                        onClick = { onOpenRoutineDetail(wrapper.routine.id) },
+                        onStart = { onStartWorkout(wrapper.routine.id) }
+                    )
+                }
+            }
+
+            if (extraRoutines.isNotEmpty()) {
+                item {
+                    KovaSectionHeader(
+                        title = "Días extras (${extraRoutines.size})",
+                        trailing = {
+                            Text(
+                                text = "Fuera del ciclo habitual",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.inkTertiary
+                            )
+                        }
+                    )
+                }
+                items(extraRoutines, key = { it.routine.id }) { wrapper ->
+                    RoutineSummaryCard(
+                        wrapper = wrapper,
+                        rotationOrderNumber = null,
+                        isExtraDay = true,
+                        isReordering = false,
+                        canMoveUp = false,
+                        canMoveDown = false,
+                        onMoveUp = {},
+                        onMoveDown = {},
+                        canQuickStart = !hasActiveSession,
+                        onClick = { onOpenRoutineDetail(wrapper.routine.id) },
+                        onStart = { onStartWorkout(wrapper.routine.id) }
+                    )
+                }
             }
         }
     }
@@ -166,8 +271,8 @@ fun RoutinesScreen(
         RoutineDayEditorSheet(
             existing = null,
             onDismiss = { showCreateSheet = false },
-            onSave = { name, colorHex, target ->
-                onCreateRoutineDay(name, colorHex, target)
+            onSave = { name, colorHex, target, includeInRotation ->
+                onCreateRoutineDay(name, colorHex, target, includeInRotation)
                 showCreateSheet = false
             }
         )
@@ -177,6 +282,13 @@ fun RoutinesScreen(
 @Composable
 private fun RoutineSummaryCard(
     wrapper: RoutineWithExercises,
+    rotationOrderNumber: Int?,
+    isExtraDay: Boolean,
+    isReordering: Boolean,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
     canQuickStart: Boolean,
     onClick: () -> Unit,
     onStart: () -> Unit
@@ -190,7 +302,7 @@ private fun RoutineSummaryCard(
     val dotColor = parseHexColor(routine.colorHex)
 
     KovaCard(
-        onClick = onClick,
+        onClick = if (isReordering) null else onClick,
         contentPadding = PaddingValues(20.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -204,12 +316,28 @@ private fun RoutineSummaryCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(12.dp)
-                        .clip(CircleShape)
-                        .background(dotColor)
-                )
+                if (rotationOrderNumber != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(dotColor.copy(alpha = 0.22f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "$rotationOrderNumber",
+                            style = MaterialTheme.typography.labelMedium.tabular().copy(fontWeight = FontWeight.Bold),
+                            color = dotColor
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
+                }
                 Text(
                     text = routine.name,
                     style = MaterialTheme.typography.headlineSmall,
@@ -219,42 +347,80 @@ private fun RoutineSummaryCard(
                 )
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (canQuickStart) {
-                    Surface(
-                        shape = RoundedCornerShape(100.dp),
-                        color = colors.accentSoft,
+            if (isReordering) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(100.dp))
-                            .clickable(onClick = onStart)
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(if (canMoveUp) colors.surfaceTonal else colors.surfaceTonal.copy(alpha = 0.4f))
+                            .clickable(enabled = canMoveUp, onClick = onMoveUp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = "Empezar",
-                                tint = colors.accentText,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "Entrenar",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.accentText
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowUpward,
+                            contentDescription = "Subir",
+                            tint = if (canMoveUp) colors.inkPrimary else colors.inkTertiary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(if (canMoveDown) colors.surfaceTonal else colors.surfaceTonal.copy(alpha = 0.4f))
+                            .clickable(enabled = canMoveDown, onClick = onMoveDown),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowDownward,
+                            contentDescription = "Bajar",
+                            tint = if (canMoveDown) colors.inkPrimary else colors.inkTertiary,
+                            modifier = Modifier.size(17.dp)
+                        )
                     }
                 }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = colors.inkTertiary
-                )
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (canQuickStart) {
+                        Surface(
+                            shape = RoundedCornerShape(100.dp),
+                            color = colors.accentSoft,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .clickable(onClick = onStart)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = "Empezar",
+                                    tint = colors.accentText,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Entrenar",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.accentText
+                                )
+                            }
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = colors.inkTertiary
+                    )
+                }
             }
         }
 
@@ -264,6 +430,14 @@ private fun RoutineSummaryCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (isExtraDay) {
+                KovaStatusPill(
+                    text = "Extra",
+                    containerColor = colors.surfaceTonal,
+                    contentColor = colors.inkSecondary,
+                    borderColor = colors.border
+                )
+            }
             KovaStatusPill(
                 text = if (active.isEmpty()) "Objetivo: $target" else "Objetivo: $target/${active.size}",
                 containerColor = colors.surfaceTonal,
@@ -311,12 +485,18 @@ fun RoutineDetailScreen(
     hasActiveSession: Boolean,
     isActiveSessionForThisRoutine: Boolean,
     analyticsByExerciseId: Map<Long, ExerciseAnalytics>,
+    linkedRoutineNamesByExerciseId: Map<Long, List<String>>,
+    linkableOptionsForNew: List<LinkableExerciseOption>,
+    linkedPeersProvider: (Exercise) -> List<Pair<Exercise, RoutineDay>>,
+    linkableOptionsForExistingProvider: (Exercise) -> List<LinkableExerciseOption>,
     onBack: () -> Unit,
     onStartWorkout: (Long) -> Unit,
     onUpdateRoutine: (RoutineDay) -> Unit,
     onDeleteRoutine: (Long) -> Unit,
-    onCreateExercise: (routineDayId: Long, name: String, isMandatory: Boolean, restSeconds: Int?) -> Unit,
+    onCreateExercise: (routineDayId: Long, name: String, isMandatory: Boolean, restSeconds: Int?, linkWithExerciseId: Long?) -> Unit,
     onUpdateExercise: (Exercise) -> Unit,
+    onLinkExercises: (exerciseId: Long, targetExerciseId: Long) -> Unit,
+    onUnlinkExercise: (exerciseId: Long) -> Unit,
     onDeleteExercise: (Long) -> Unit,
     onOpenExerciseDetail: (Long) -> Unit
 ) {
@@ -441,6 +621,28 @@ fun RoutineDetailScreen(
         item {
             KovaCard(contentPadding = PaddingValues(18.dp)) {
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showEditRoutineSheet = true },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    KovaStatusPill(
+                        text = if (routine.includeInRotation) "En rotación habitual" else "Día extra (fuera de rotación)",
+                        containerColor = if (routine.includeInRotation) colors.accentSoft else colors.surfaceTonal,
+                        contentColor = if (routine.includeInRotation) colors.accentText else colors.inkSecondary
+                    )
+                    Text(
+                        text = "Cambiar",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.inkTertiary
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -518,6 +720,7 @@ fun RoutineDetailScreen(
                     exercise = ex,
                     defaultRestSeconds = defaultRestSeconds,
                     analytics = analyticsByExerciseId[ex.id],
+                    linkedRoutineNames = linkedRoutineNamesByExerciseId[ex.id].orEmpty(),
                     onOpenAnalytics = { onOpenExerciseDetail(ex.id) },
                     onEdit = { editingExercise = ex },
                     onDelete = { deletingExercise = ex }
@@ -544,6 +747,7 @@ fun RoutineDetailScreen(
                     exercise = ex,
                     defaultRestSeconds = defaultRestSeconds,
                     analytics = analyticsByExerciseId[ex.id],
+                    linkedRoutineNames = linkedRoutineNamesByExerciseId[ex.id].orEmpty(),
                     onOpenAnalytics = { onOpenExerciseDetail(ex.id) },
                     onEdit = { editingExercise = ex },
                     onDelete = { deletingExercise = ex }
@@ -575,8 +779,15 @@ fun RoutineDetailScreen(
             existing = routine,
             minTargetCount = mandatoryExercises.size.coerceAtLeast(1),
             onDismiss = { showEditRoutineSheet = false },
-            onSave = { name, colorHex, newTarget ->
-                onUpdateRoutine(routine.copy(name = name, colorHex = colorHex, targetExerciseCount = newTarget))
+            onSave = { name, colorHex, newTarget, includeInRotation ->
+                onUpdateRoutine(
+                    routine.copy(
+                        name = name,
+                        colorHex = colorHex,
+                        targetExerciseCount = newTarget,
+                        includeInRotation = includeInRotation
+                    )
+                )
                 showEditRoutineSheet = false
             }
         )
@@ -586,20 +797,27 @@ fun RoutineDetailScreen(
         ExerciseEditorSheet(
             existing = null,
             defaultRestSeconds = defaultRestSeconds,
+            linkCandidates = linkableOptionsForNew,
             onDismiss = { showAddExerciseSheet = false },
-            onSave = { name, mandatory, rest ->
-                onCreateExercise(routine.id, name, mandatory, rest)
+            onSave = { name, mandatory, rest, linkWithExerciseId ->
+                onCreateExercise(routine.id, name, mandatory, rest, linkWithExerciseId)
                 showAddExerciseSheet = false
             }
         )
     }
 
     editingExercise?.let { ex ->
+        val peers = remember(ex, wrapper) { linkedPeersProvider(ex) }
+        val candidates = remember(ex, wrapper) { linkableOptionsForExistingProvider(ex) }
         ExerciseEditorSheet(
             existing = ex,
             defaultRestSeconds = defaultRestSeconds,
+            linkCandidates = candidates,
+            linkedPeers = peers,
+            onLinkExistingWith = { targetId -> onLinkExercises(ex.id, targetId) },
+            onUnlinkExisting = { onUnlinkExercise(ex.id) },
             onDismiss = { editingExercise = null },
-            onSave = { name, mandatory, rest ->
+            onSave = { name, mandatory, rest, _ ->
                 onUpdateExercise(
                     ex.copy(
                         name = name,
@@ -670,11 +888,13 @@ fun RoutineDetailScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RoutineExerciseRowCard(
     exercise: Exercise,
     defaultRestSeconds: Int,
     analytics: ExerciseAnalytics?,
+    linkedRoutineNames: List<String>,
     onOpenAnalytics: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
@@ -701,15 +921,41 @@ private fun RoutineExerciseRowCard(
                     color = colors.inkPrimary
                 )
 
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     KovaStatusPill(
                         text = "${restSeconds}s",
                         containerColor = colors.surfaceTonal,
                         contentColor = colors.inkSecondary
                     )
+                    if (linkedRoutineNames.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(100.dp),
+                            color = colors.accentSoft
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Link,
+                                    contentDescription = "Unido",
+                                    tint = colors.accentText,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = linkedRoutineNames.joinToString(" · "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.accentText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                     if (analytics != null && analytics.points.isNotEmpty()) {
                         val (pillBg, pillFg) = when (analytics.trend) {
                             ProgressTrend.NEW_PR -> colors.successSoft to colors.success
@@ -726,13 +972,15 @@ private fun RoutineExerciseRowCard(
                         Text(
                             text = analytics.points.last().bestSetDescription,
                             style = MaterialTheme.typography.bodySmall.tabular(),
-                            color = colors.inkSecondary
+                            color = colors.inkSecondary,
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         )
                     } else {
                         Text(
                             text = "Sin registros aún",
                             style = MaterialTheme.typography.bodySmall,
-                            color = colors.inkTertiary
+                            color = colors.inkTertiary,
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         )
                     }
                 }

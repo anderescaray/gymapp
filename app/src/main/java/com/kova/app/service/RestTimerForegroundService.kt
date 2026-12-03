@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -30,8 +31,9 @@ import kotlinx.coroutines.launch
 
 /**
  * Keeps the rest timer running accurately in the background (even when switching apps or locking
- * the screen), shows the floating countdown pill over other apps, posts a silent ongoing countdown
- * notification, and ensures finish vibration is never dropped by Android background restrictions.
+ * the screen), shows the floating countdown pill over other apps, posts a silent Live Update
+ * ongoing notification with a native SystemUI chronometer for Lock Screen / AOD, and ensures
+ * finish vibration is never dropped by Android background restrictions.
  */
 class RestTimerForegroundService : Service() {
 
@@ -86,8 +88,8 @@ class RestTimerForegroundService : Service() {
                     overlay?.showOrUpdate(state)
                 }
 
-                // Update silent ongoing notification (throttled to second/state changes)
-                val sig = "${state.remainingSeconds}|${state.isRunning}|${state.isFinished}|${state.exerciseName}"
+                // Update silent Live Update notification (throttled so SystemUI chronometer ticks smoothly)
+                val sig = computeNotificationSignature(state)
                 if (sig != lastNotificationSignature) {
                     lastNotificationSignature = sig
                     runCatching {
@@ -98,12 +100,20 @@ class RestTimerForegroundService : Service() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        overlay?.onConfigurationChanged()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val app = application as KovaApplication
         when (intent?.action) {
             ACTION_ADJUST -> {
                 val delta = intent.getIntExtra(EXTRA_DELTA_SECONDS, 0)
                 if (delta != 0) app.restTimerManager.adjust(delta)
+            }
+            ACTION_TOGGLE_PAUSE -> {
+                app.restTimerManager.togglePause()
             }
             ACTION_DISMISS -> {
                 app.restTimerManager.dismiss()
@@ -118,6 +128,7 @@ class RestTimerForegroundService : Service() {
                     stopForegroundAndSelf()
                     return START_NOT_STICKY
                 }
+                lastNotificationSignature = computeNotificationSignature(current)
             }
         }
         return START_NOT_STICKY
@@ -189,10 +200,11 @@ class RestTimerForegroundService : Service() {
     }
 
     private fun ensureNotificationChannel() {
+        runCatching { notificationManager.deleteNotificationChannel(LEGACY_CHANNEL_ID) }
         val channel = NotificationChannel(
             CHANNEL_ID,
             "Descanso activo",
-            NotificationManager.IMPORTANCE_LOW
+            NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
             description = "Cuenta atrás del descanso entre series"
             setSound(null, null)
@@ -202,6 +214,18 @@ class RestTimerForegroundService : Service() {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         notificationManager.createNotificationChannel(channel)
+    }
+
+    private fun computeNotificationSignature(state: RestTimerState): String {
+        val total = state.totalSeconds.coerceAtLeast(1)
+        val elapsed = (total - state.remainingSeconds).coerceIn(0, total)
+        val progressKey = when {
+            state.isFinished -> "done"
+            !state.isRunning -> "paused:${state.remainingSeconds}"
+            state.remainingSeconds <= 3 -> "final:${state.remainingSeconds}"
+            else -> "bucket:${elapsed / 5}"
+        }
+        return "${state.isRunning}|${state.isFinished}|${state.endEpochMillis}|${state.totalSeconds}|${state.exerciseName}|${state.accentColorInt}|$progressKey"
     }
 
     private fun buildNotification(state: RestTimerState): Notification {
@@ -214,33 +238,101 @@ class RestTimerForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val total = state.totalSeconds.coerceAtLeast(1)
+        val elapsed = (total - state.remainingSeconds).coerceIn(0, total)
+
         val title = when {
             state.isFinished -> "¡Descanso listo!"
+            !state.isRunning -> {
+                if (state.exerciseName.isNotBlank()) {
+                    "Descanso en pausa · ${state.exerciseName}"
+                } else {
+                    "Descanso en pausa"
+                }
+            }
             state.exerciseName.isNotBlank() -> "Descanso · ${state.exerciseName}"
             else -> "Descanso"
         }
+
         val text = when {
-            state.isFinished -> "Toca para volver a tu entreno"
-            !state.isRunning -> "${WeightFormatter.formatDuration(state.remainingSeconds.toLong())} · En pausa"
-            else -> WeightFormatter.formatDuration(state.remainingSeconds.toLong())
+            state.isFinished -> {
+                if (state.exerciseName.isNotBlank()) {
+                    "Siguiente serie · ${state.exerciseName}"
+                } else {
+                    "Toca para volver a tu entreno"
+                }
+            }
+            !state.isRunning -> "${WeightFormatter.formatDuration(state.remainingSeconds.toLong())} restantes"
+            else -> "Descanso de ${WeightFormatter.formatDuration(total.toLong())}"
         }
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_kova)
             .setContentTitle(title)
             .setContentText(text)
-            .setOngoing(!state.isFinished)
             .setOnlyAlertOnce(true)
             .setSilent(true)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setContentIntent(openIntent)
 
-        if (!state.isFinished) {
-            builder.setProgress(state.totalSeconds.coerceAtLeast(1), state.remainingSeconds.coerceAtLeast(0), false)
-            builder.addAction(0, "-15s", actionPendingIntent(ACTION_ADJUST, -15, 1))
-            builder.addAction(0, "+15s", actionPendingIntent(ACTION_ADJUST, 15, 2))
-            builder.addAction(0, "Saltar", actionPendingIntent(ACTION_DISMISS, 0, 3))
+        when {
+            state.isFinished -> {
+                builder
+                    .setOngoing(false)
+                    .setShowWhen(false)
+                    .setUsesChronometer(false)
+            }
+            state.isRunning -> {
+                val endEpoch = state.endEpochMillis.takeIf { it > 0L }
+                    ?: (System.currentTimeMillis() + state.remainingSeconds * 1000L)
+                builder
+                    .setOngoing(true)
+                    .setRequestPromotedOngoing(true)
+                    .setShowWhen(true)
+                    .setUsesChronometer(true)
+                    .setChronometerCountDown(true)
+                    .setWhen(endEpoch)
+
+                if (Build.VERSION.SDK_INT >= 36) {
+                    val progressStyle = NotificationCompat.ProgressStyle()
+                        .addProgressSegment(
+                            NotificationCompat.ProgressStyle.Segment(total)
+                                .setColor(state.accentColorInt)
+                        )
+                        .setProgress(elapsed)
+                    builder.setStyle(progressStyle)
+                } else {
+                    builder.setProgress(total, state.remainingSeconds.coerceAtLeast(0), false)
+                }
+
+                builder.addAction(0, "-15s", actionPendingIntent(ACTION_ADJUST, -15, 1))
+                builder.addAction(0, "+15s", actionPendingIntent(ACTION_ADJUST, 15, 2))
+                builder.addAction(0, "Saltar", actionPendingIntent(ACTION_DISMISS, 0, 3))
+            }
+            else -> {
+                builder
+                    .setOngoing(true)
+                    .setRequestPromotedOngoing(true)
+                    .setShowWhen(false)
+                    .setUsesChronometer(false)
+
+                if (Build.VERSION.SDK_INT >= 36) {
+                    val progressStyle = NotificationCompat.ProgressStyle()
+                        .addProgressSegment(
+                            NotificationCompat.ProgressStyle.Segment(total)
+                                .setColor(state.accentColorInt)
+                        )
+                        .setProgress(elapsed)
+                    builder.setStyle(progressStyle)
+                } else {
+                    builder.setProgress(total, state.remainingSeconds.coerceAtLeast(0), false)
+                }
+
+                builder.addAction(0, "Reanudar", actionPendingIntent(ACTION_TOGGLE_PAUSE, 0, 4))
+                builder.addAction(0, "+15s", actionPendingIntent(ACTION_ADJUST, 15, 2))
+                builder.addAction(0, "Saltar", actionPendingIntent(ACTION_DISMISS, 0, 3))
+            }
         }
 
         return builder.build()
@@ -260,10 +352,12 @@ class RestTimerForegroundService : Service() {
     }
 
     companion object {
-        private const val CHANNEL_ID = "kova_rest_timer_v1"
+        private const val LEGACY_CHANNEL_ID = "kova_rest_timer_v1"
+        private const val CHANNEL_ID = "kova_rest_timer_v2"
         private const val NOTIFICATION_ID = 4101
         private const val ACTION_START = "com.kova.app.action.REST_START"
         private const val ACTION_ADJUST = "com.kova.app.action.REST_ADJUST"
+        private const val ACTION_TOGGLE_PAUSE = "com.kova.app.action.REST_TOGGLE_PAUSE"
         private const val ACTION_DISMISS = "com.kova.app.action.REST_DISMISS"
         private const val EXTRA_DELTA_SECONDS = "extra_delta_seconds"
 

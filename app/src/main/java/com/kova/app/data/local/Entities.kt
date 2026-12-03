@@ -16,6 +16,7 @@ data class RoutineDayEntity(
     val colorHex: String,
     val targetExerciseCount: Int,
     val sortOrder: Int,
+    val includeInRotation: Boolean = true,
     val isArchived: Boolean = false,
     val createdAtEpochMillis: Long
 )
@@ -30,7 +31,10 @@ data class RoutineDayEntity(
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("routineDayId")]
+    indices = [
+        Index("routineDayId"),
+        Index("linkedGroupId")
+    ]
 )
 data class ExerciseEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -42,6 +46,7 @@ data class ExerciseEntity(
     val defaultRestSeconds: Int?,
     val manualOneRmKg: Double? = null,
     val manualOneRmDateEpochDay: Long? = null,
+    val linkedGroupId: String? = null,
     val sortOrder: Int,
     val isArchived: Boolean = false,
     val createdAtEpochMillis: Long
@@ -119,6 +124,7 @@ fun RoutineDayEntity.toDomain() = RoutineDay(
     colorHex = colorHex,
     targetExerciseCount = targetExerciseCount,
     sortOrder = sortOrder,
+    includeInRotation = includeInRotation,
     isArchived = isArchived,
     createdAtEpochMillis = createdAtEpochMillis
 )
@@ -129,6 +135,7 @@ fun RoutineDay.toEntity() = RoutineDayEntity(
     colorHex = colorHex,
     targetExerciseCount = targetExerciseCount,
     sortOrder = sortOrder,
+    includeInRotation = includeInRotation,
     isArchived = isArchived,
     createdAtEpochMillis = createdAtEpochMillis
 )
@@ -143,6 +150,7 @@ fun ExerciseEntity.toDomain() = Exercise(
     defaultRestSeconds = defaultRestSeconds,
     manualOneRmKg = manualOneRmKg,
     manualOneRmDateEpochDay = manualOneRmDateEpochDay,
+    linkedGroupId = linkedGroupId,
     sortOrder = sortOrder,
     isArchived = isArchived,
     createdAtEpochMillis = createdAtEpochMillis
@@ -158,6 +166,7 @@ fun Exercise.toEntity() = ExerciseEntity(
     defaultRestSeconds = defaultRestSeconds,
     manualOneRmKg = manualOneRmKg,
     manualOneRmDateEpochDay = manualOneRmDateEpochDay,
+    linkedGroupId = linkedGroupId,
     sortOrder = sortOrder,
     isArchived = isArchived,
     createdAtEpochMillis = createdAtEpochMillis

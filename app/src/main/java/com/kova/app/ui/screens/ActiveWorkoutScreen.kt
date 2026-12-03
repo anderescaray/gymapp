@@ -75,6 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kova.app.data.repository.FinishedWorkoutSummary
 import com.kova.app.domain.logic.DayGoalEvaluator
+import com.kova.app.domain.logic.LinkableExerciseOption
 import com.kova.app.domain.logic.WeightFormatter
 import com.kova.app.domain.model.Exercise
 import com.kova.app.domain.model.RoutineWithExercises
@@ -100,13 +101,14 @@ fun ActiveWorkoutScreen(
     defaultRestSeconds: Int,
     canDrawOverlays: Boolean,
     livePrExerciseIds: Set<Long>,
+    linkableOptionsForNew: List<LinkableExerciseOption>,
     lastSessionSetsProvider: (Long) -> List<WorkoutSet>,
     onBack: () -> Unit,
     onAddSet: (sessionId: Long, exercise: Exercise, weightKg: Double, reps: Int) -> Unit,
     onCopyLastSession: (sessionId: Long, exercise: Exercise) -> Unit,
     onUpdateSet: (set: WorkoutSet, exercise: Exercise, justCompleted: Boolean) -> Unit,
     onDeleteSet: (WorkoutSet) -> Unit,
-    onCreateExerciseInRoutine: (routineDayId: Long, name: String, isMandatory: Boolean, restSeconds: Int?) -> Unit,
+    onCreateExerciseInRoutine: (routineDayId: Long, name: String, isMandatory: Boolean, restSeconds: Int?, linkWithExerciseId: Long?) -> Unit,
     onStartManualTimer: (seconds: Int, label: String) -> Unit,
     onRequestOverlayPermission: () -> Unit,
     onOpenExerciseAnalytics: (Long) -> Unit,
@@ -402,7 +404,7 @@ fun ActiveWorkoutScreen(
                     val setsForEx = activeSession.sets
                         .filter { it.exerciseId == ex.id }
                         .sortedBy { it.setIndex }
-                    val lastSets = remember(ex.id, session.id) { lastSessionSetsProvider(ex.id) }
+                    val lastSets = remember(ex.id, ex.linkedGroupId, session.id) { lastSessionSetsProvider(ex.id) }
                     ActiveExerciseAccordionCard(
                         exercise = ex,
                         sets = setsForEx,
@@ -442,7 +444,7 @@ fun ActiveWorkoutScreen(
                     val setsForEx = activeSession.sets
                         .filter { it.exerciseId == ex.id }
                         .sortedBy { it.setIndex }
-                    val lastSets = remember(ex.id, session.id) { lastSessionSetsProvider(ex.id) }
+                    val lastSets = remember(ex.id, ex.linkedGroupId, session.id) { lastSessionSetsProvider(ex.id) }
                     ActiveExerciseAccordionCard(
                         exercise = ex,
                         sets = setsForEx,
@@ -580,9 +582,10 @@ fun ActiveWorkoutScreen(
         ExerciseEditorSheet(
             existing = null,
             defaultRestSeconds = defaultRestSeconds,
+            linkCandidates = linkableOptionsForNew,
             onDismiss = { showAddExerciseSheet = false },
-            onSave = { name, mandatory, rest ->
-                onCreateExerciseInRoutine(session.routineDayId, name, mandatory, rest)
+            onSave = { name, mandatory, rest, linkWithExerciseId ->
+                onCreateExerciseInRoutine(session.routineDayId, name, mandatory, rest, linkWithExerciseId)
                 showAddExerciseSheet = false
             }
         )

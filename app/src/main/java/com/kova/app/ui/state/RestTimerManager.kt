@@ -27,7 +27,8 @@ data class RestTimerState(
     val remainingSeconds: Int = 90,
     val totalSeconds: Int = 90,
     val exerciseName: String = "",
-    val accentColorInt: Int = AccentPalette.VOLT.previewHexDark.toInt()
+    val accentColorInt: Int = AccentPalette.VOLT.previewHexDark.toInt(),
+    val endEpochMillis: Long = 0L
 ) {
     val progress: Float
         get() = if (totalSeconds <= 0) 0f else (remainingSeconds.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
@@ -55,6 +56,11 @@ class RestTimerManager(
         _state.update { it.copy(accentColorInt = colorInt) }
     }
 
+    private fun computeEndEpochMillis(): Long {
+        val remainingMillis = (endRealtimeMillis - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        return System.currentTimeMillis() + remainingMillis
+    }
+
     fun start(seconds: Int, exerciseName: String = "") {
         val safeSeconds = seconds.coerceIn(10, 600)
         dismissJob?.cancel()
@@ -69,7 +75,8 @@ class RestTimerManager(
             remainingSeconds = safeSeconds,
             totalSeconds = safeSeconds,
             exerciseName = exerciseName,
-            accentColorInt = currentAccentColorInt
+            accentColorInt = currentAccentColorInt,
+            endEpochMillis = computeEndEpochMillis()
         )
         RestTimerForegroundService.start(context)
         launchTicker()
@@ -83,14 +90,18 @@ class RestTimerManager(
         val nextRemaining = (current.remainingSeconds + deltaSeconds).coerceIn(5, 600)
         val nextTotal = maxOf(current.totalSeconds, nextRemaining)
 
-        if (current.isRunning) {
+        val nextEndEpoch = if (current.isRunning) {
             endRealtimeMillis = SystemClock.elapsedRealtime() + nextRemaining * 1000L
+            computeEndEpochMillis()
+        } else {
+            0L
         }
         _state.update {
             it.copy(
                 remainingSeconds = nextRemaining,
                 totalSeconds = nextTotal,
-                isFinished = false
+                isFinished = false,
+                endEpochMillis = nextEndEpoch
             )
         }
         if (!current.isRunning && current.isFinished) {
@@ -107,7 +118,7 @@ class RestTimerManager(
         if (!current.isVisible || current.isFinished) return
         if (current.isRunning) {
             tickerJob?.cancel()
-            _state.update { it.copy(isRunning = false) }
+            _state.update { it.copy(isRunning = false, endEpochMillis = 0L) }
         } else {
             resume()
         }
@@ -118,7 +129,13 @@ class RestTimerManager(
         if (remaining <= 0) return
         tickerJob?.cancel()
         endRealtimeMillis = SystemClock.elapsedRealtime() + remaining * 1000L
-        _state.update { it.copy(isRunning = true, isFinished = false) }
+        _state.update {
+            it.copy(
+                isRunning = true,
+                isFinished = false,
+                endEpochMillis = computeEndEpochMillis()
+            )
+        }
         launchTicker()
     }
 
@@ -129,6 +146,7 @@ class RestTimerManager(
     fun dismiss() {
         tickerJob?.cancel()
         dismissJob?.cancel()
+        endRealtimeMillis = 0L
         _state.value = RestTimerState(accentColorInt = currentAccentColorInt)
     }
 
@@ -138,12 +156,14 @@ class RestTimerManager(
                 val leftMillis = endRealtimeMillis - SystemClock.elapsedRealtime()
                 val leftSec = ((leftMillis + 999L) / 1000L).toInt().coerceAtLeast(0)
                 if (leftSec <= 0) {
+                    endRealtimeMillis = 0L
                     _state.update {
                         it.copy(
                             remainingSeconds = 0,
                             isRunning = false,
                             isFinished = true,
-                            isExpanded = false
+                            isExpanded = false,
+                            endEpochMillis = 0L
                         )
                     }
                     playFinishedVibration()
@@ -160,7 +180,7 @@ class RestTimerManager(
     private fun scheduleAutoDismiss() {
         dismissJob?.cancel()
         dismissJob = scope.launch {
-            delay(4500L)
+            delay(5500L)
             if (_state.value.isFinished) {
                 dismiss()
             }

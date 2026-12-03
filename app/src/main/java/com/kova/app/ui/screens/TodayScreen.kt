@@ -166,7 +166,7 @@ fun TodayScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         KovaStatusPill(
-                            text = "Siguiente en rotación",
+                            text = if (suggested.includeInRotation) "Siguiente en rotación" else "Día disponible",
                             containerColor = colors.accentSoft,
                             contentColor = colors.accentText,
                             leadingDotColor = dotColor
@@ -222,49 +222,59 @@ fun TodayScreen(
                     )
 
                     if (uiState.routines.size > 1 && !hasActiveOther) {
-                        Spacer(Modifier.height(14.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "O cambiar:",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.inkTertiary
-                            )
-                            uiState.routines
-                                .filter { it.routine.id != suggested.id }
-                                .forEach { other ->
-                                    Surface(
-                                        shape = RoundedCornerShape(100.dp),
-                                        color = colors.surfaceTonal,
-                                        border = BorderStroke(1.dp, colors.border),
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(100.dp))
-                                            .clickable { onStartWorkout(other.routine.id) }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(7.dp)
-                                                    .clip(CircleShape)
-                                                    .background(parseHexColor(other.routine.colorHex))
-                                            )
-                                            Text(
-                                                text = other.routine.name,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = colors.inkPrimary
-                                            )
-                                        }
-                                    }
+                        val otherRotation = uiState.routines.filter {
+                            it.routine.includeInRotation && it.routine.id != suggested.id
+                        }
+                        val extraRoutines = uiState.routines.filter {
+                            !it.routine.includeInRotation && it.routine.id != suggested.id
+                        }
+                        if (otherRotation.isNotEmpty()) {
+                            Spacer(Modifier.height(14.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "O cambiar:",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.inkTertiary
+                                )
+                                otherRotation.forEach { other ->
+                                    TodayRoutineQuickChip(
+                                        name = other.routine.name,
+                                        colorHex = other.routine.colorHex,
+                                        isExtra = false,
+                                        onClick = { onStartWorkout(other.routine.id) }
+                                    )
                                 }
+                            }
+                        }
+                        if (extraRoutines.isNotEmpty()) {
+                            Spacer(Modifier.height(if (otherRotation.isNotEmpty()) 8.dp else 14.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Día extra:",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.inkTertiary
+                                )
+                                extraRoutines.forEach { extra ->
+                                    TodayRoutineQuickChip(
+                                        name = extra.routine.name,
+                                        colorHex = extra.routine.colorHex,
+                                        isExtra = true,
+                                        onClick = { onStartWorkout(extra.routine.id) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -613,5 +623,44 @@ private fun RecentSessionRow(
             containerColor = if (session.isDayGoalMet) colors.successSoft else colors.surfaceTonal,
             contentColor = if (session.isDayGoalMet) colors.success else colors.inkSecondary
         )
+    }
+}
+
+@Composable
+private fun TodayRoutineQuickChip(
+    name: String,
+    colorHex: String,
+    isExtra: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = KovaTheme.colors
+    Surface(
+        shape = RoundedCornerShape(100.dp),
+        color = if (isExtra) colors.surface else colors.surfaceTonal,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isExtra) parseHexColor(colorHex).copy(alpha = 0.55f) else colors.border
+        ),
+        modifier = Modifier
+            .clip(RoundedCornerShape(100.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(parseHexColor(colorHex))
+            )
+            Text(
+                text = name,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.inkPrimary
+            )
+        }
     }
 }
