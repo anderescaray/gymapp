@@ -60,7 +60,10 @@ private object Routes {
 fun KovaAppRoot(
     viewModel: KovaViewModel,
     canDrawOverlays: Boolean,
+    showLiveUpdatesSetting: Boolean,
+    canPostPromotedNotifications: Boolean,
     onRequestOverlayPermission: () -> Unit,
+    onRequestPromotedNotificationPermission: () -> Unit,
     onRequestExportJson: () -> Unit,
     onRequestImportJson: () -> Unit
 ) {
@@ -176,8 +179,11 @@ fun KovaAppRoot(
                 RoutinesScreen(
                     routines = uiState.routines,
                     hasActiveSession = uiState.activeSession != null,
-                    onCreateRoutineDay = { name, color, target ->
-                        viewModel.createRoutineDay(name, color, target)
+                    onCreateRoutineDay = { name, color, target, includeInRotation ->
+                        viewModel.createRoutineDay(name, color, target, includeInRotation)
+                    },
+                    onReorderRoutines = { orderedIds ->
+                        viewModel.reorderRoutines(orderedIds)
                     },
                     onOpenRoutineDetail = { id ->
                         navController.navigate(Routes.routineDetail(id))
@@ -196,10 +202,24 @@ fun KovaAppRoot(
             ) { entry ->
                 val routineId = entry.arguments?.getLong("routineId") ?: -1L
                 val wrapper = uiState.routines.firstOrNull { it.routine.id == routineId }
-                val analyticsMap = remember(wrapper, uiState.allSessions, uiState.allSets, uiState.preferences.weightUnit) {
+                val analyticsMap = remember(
+                    wrapper,
+                    uiState.allExercises,
+                    uiState.allSessions,
+                    uiState.allSets,
+                    uiState.preferences.weightUnit
+                ) {
                     wrapper?.activeExercises?.associate { ex ->
                         ex.id to viewModel.getExerciseAnalytics(ex.id)
                     }.orEmpty()
+                }
+                val linkedRoutineNamesMap = remember(wrapper, uiState.routines, uiState.allExercises) {
+                    wrapper?.activeExercises?.associate { ex ->
+                        ex.id to viewModel.getLinkedPeers(ex).map { it.second.name }
+                    }.orEmpty()
+                }
+                val linkableForNew = remember(routineId, uiState.routines, uiState.allExercises) {
+                    viewModel.getLinkableOptionsForNew(routineId)
                 }
                 RoutineDetailScreen(
                     wrapper = wrapper,
@@ -207,6 +227,10 @@ fun KovaAppRoot(
                     hasActiveSession = uiState.activeSession != null,
                     isActiveSessionForThisRoutine = uiState.activeSession?.session?.routineDayId == routineId,
                     analyticsByExerciseId = analyticsMap,
+                    linkedRoutineNamesByExerciseId = linkedRoutineNamesMap,
+                    linkableOptionsForNew = linkableForNew,
+                    linkedPeersProvider = { ex -> viewModel.getLinkedPeers(ex) },
+                    linkableOptionsForExistingProvider = { ex -> viewModel.getLinkableOptionsForExisting(ex) },
                     onBack = { navController.popBackStack() },
                     onStartWorkout = { id ->
                         viewModel.startWorkout(id) {
@@ -215,10 +239,12 @@ fun KovaAppRoot(
                     },
                     onUpdateRoutine = { viewModel.updateRoutineDay(it) },
                     onDeleteRoutine = { viewModel.archiveRoutineDay(it) },
-                    onCreateExercise = { rId, name, mandatory, rest ->
-                        viewModel.createExercise(rId, name, mandatory, rest)
+                    onCreateExercise = { rId, name, mandatory, rest, linkWithId ->
+                        viewModel.createExercise(rId, name, mandatory, rest, linkWithId)
                     },
                     onUpdateExercise = { viewModel.updateExercise(it) },
+                    onLinkExercises = { exId, targetId -> viewModel.linkExercises(exId, targetId) },
+                    onUnlinkExercise = { exId -> viewModel.unlinkExercise(exId) },
                     onDeleteExercise = { viewModel.archiveExercise(it) },
                     onOpenExerciseDetail = { exId ->
                         navController.navigate(Routes.exerciseDetail(exId))
@@ -236,27 +262,43 @@ fun KovaAppRoot(
                 val analytics = remember(
                     exerciseId,
                     exercise?.isBodyweight,
+                    exercise?.linkedGroupId,
+                    uiState.allExercises,
                     uiState.allSessions,
                     uiState.allSets,
                     uiState.preferences.weightUnit
                 ) {
                     viewModel.getExerciseAnalytics(exerciseId)
                 }
+                val linkedPeers = remember(exercise, uiState.routines, uiState.allExercises) {
+                    exercise?.let { viewModel.getLinkedPeers(it) }.orEmpty()
+                }
+                val linkableOptions = remember(exercise, uiState.routines, uiState.allExercises) {
+                    exercise?.let { viewModel.getLinkableOptionsForExisting(it) }.orEmpty()
+                }
                 ExerciseDetailScreen(
                     exercise = exercise,
                     routineDay = wrapper?.routine,
                     analytics = analytics,
+                    linkedPeers = linkedPeers,
+                    linkableOptions = linkableOptions,
                     unit = uiState.preferences.weightUnit,
                     defaultRestSeconds = uiState.preferences.defaultRestSeconds,
                     onBack = { navController.popBackStack() },
                     onUpdateExercise = { viewModel.updateExercise(it) },
-                    onUpdateManualOneRm = { id, oneRmKg -> viewModel.updateExerciseManualOneRm(id, oneRmKg) }
+                    onUpdateManualOneRm = { id, oneRmKg -> viewModel.updateExerciseManualOneRm(id, oneRmKg) },
+                    onLinkExercise = { exId, targetId -> viewModel.linkExercises(exId, targetId) },
+                    onUnlinkExercise = { exId -> viewModel.unlinkExercise(exId) }
                 )
             }
 
             composable(Routes.ACTIVE_WORKOUT) {
                 val active = uiState.activeSession
                 val routineWrapper = uiState.routines.firstOrNull { it.routine.id == active?.session?.routineDayId }
+                val linkableForNew = remember(active?.session?.routineDayId, uiState.routines, uiState.allExercises) {
+                    val rId = active?.session?.routineDayId ?: return@remember emptyList()
+                    viewModel.getLinkableOptionsForNew(rId)
+                }
                 ActiveWorkoutScreen(
                     activeSession = active,
                     routineWrapper = routineWrapper,
@@ -264,6 +306,7 @@ fun KovaAppRoot(
                     defaultRestSeconds = uiState.preferences.defaultRestSeconds,
                     canDrawOverlays = canDrawOverlays,
                     livePrExerciseIds = livePrExerciseIds,
+                    linkableOptionsForNew = linkableForNew,
                     lastSessionSetsProvider = { exId ->
                         viewModel.getLastSessionSetsForExercise(exId, excludeSessionId = active?.session?.id)
                     },
@@ -272,8 +315,8 @@ fun KovaAppRoot(
                     onCopyLastSession = { sId, ex -> viewModel.copyLastSessionSets(sId, ex) },
                     onUpdateSet = { set, ex, justDone -> viewModel.updateSet(set, ex, justDone) },
                     onDeleteSet = { viewModel.deleteSet(it) },
-                    onCreateExerciseInRoutine = { rId, name, mandatory, rest ->
-                        viewModel.createExercise(rId, name, mandatory, rest)
+                    onCreateExerciseInRoutine = { rId, name, mandatory, rest, linkWithId ->
+                        viewModel.createExercise(rId, name, mandatory, rest, linkWithId)
                     },
                     onStartManualTimer = { sec, label -> viewModel.restTimerManager.start(sec, label) },
                     onRequestOverlayPermission = onRequestOverlayPermission,
@@ -306,6 +349,8 @@ fun KovaAppRoot(
                 SettingsScreen(
                     preferences = uiState.preferences,
                     canDrawOverlays = canDrawOverlays,
+                    showLiveUpdatesSetting = showLiveUpdatesSetting,
+                    canPostPromotedNotifications = canPostPromotedNotifications,
                     onUpdateWeeklyGoal = { viewModel.updateWeeklyGoal(it) },
                     onUpdateWeightUnit = { viewModel.updateWeightUnit(it) },
                     onUpdateThemeMode = { viewModel.updateThemeMode(it) },
@@ -314,6 +359,7 @@ fun KovaAppRoot(
                     onUpdateAutoStartRestTimer = { viewModel.updateAutoStartRestTimer(it) },
                     onUpdateSoundAndHaptics = { viewModel.updateSoundAndHaptics(it) },
                     onRequestOverlayPermission = onRequestOverlayPermission,
+                    onRequestPromotedNotificationPermission = onRequestPromotedNotificationPermission,
                     onExportBackup = onRequestExportJson,
                     onImportBackup = onRequestImportJson,
                     onGoogleDriveClick = { viewModel.testGoogleDrivePreparation() },

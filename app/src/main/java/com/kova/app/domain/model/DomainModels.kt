@@ -60,6 +60,7 @@ data class RoutineDay(
     val colorHex: String = RoutineColorPresets.hexPalette.first(),
     val targetExerciseCount: Int = 5,
     val sortOrder: Int = 0,
+    val includeInRotation: Boolean = true,
     val isArchived: Boolean = false,
     val createdAtEpochMillis: Long = System.currentTimeMillis()
 )
@@ -74,6 +75,7 @@ data class Exercise(
     val defaultRestSeconds: Int? = null,
     val manualOneRmKg: Double? = null,
     val manualOneRmDateEpochDay: Long? = null,
+    val linkedGroupId: String? = null,
     val sortOrder: Int = 0,
     val isArchived: Boolean = false,
     val createdAtEpochMillis: Long = System.currentTimeMillis()
@@ -167,7 +169,9 @@ data class ExerciseSessionPoint(
     val totalReps: Int,
     val isPureBodyweight: Boolean,
     val bestSetDescription: String,
-    val progressionScore: Double
+    val progressionScore: Double,
+    val routineDayName: String = "",
+    val routineColorHex: String = ""
 ) {
     fun valueFor(metric: ChartMetric, isPureBodyweightSeries: Boolean = isPureBodyweight): Double = when (metric) {
         ChartMetric.ESTIMATED_1RM -> when {

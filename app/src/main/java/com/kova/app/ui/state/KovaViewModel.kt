@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.kova.app.data.repository.FinishedWorkoutSummary
 import com.kova.app.data.repository.KovaRepository
 import com.kova.app.domain.logic.CalendarEvaluator
+import com.kova.app.domain.logic.ExerciseLinkResolver
+import com.kova.app.domain.logic.LinkableExerciseOption
 import com.kova.app.domain.logic.ProgressAnalyticsEngine
 import com.kova.app.domain.logic.RoutineSuggester
 import com.kova.app.domain.model.AccentPalette
@@ -36,6 +38,7 @@ data class KovaUiState(
     val isLoading: Boolean = true,
     val preferences: UserPreferences = UserPreferences(),
     val routines: List<RoutineWithExercises> = emptyList(),
+    val allExercises: List<Exercise> = emptyList(),
     val allSessions: List<WorkoutSession> = emptyList(),
     val allSets: List<WorkoutSet> = emptyList(),
     val activeSession: SessionWithSets? = null,
@@ -75,6 +78,7 @@ class KovaViewModel(
     val uiState: StateFlow<KovaUiState> = combine(
         repository.preferencesFlow,
         repository.routinesWithExercisesFlow,
+        repository.allExercisesFlow,
         repository.allSessionsFlow,
         repository.allSetsFlow,
         repository.activeSessionWithSetsFlow,
@@ -84,11 +88,13 @@ class KovaViewModel(
         @Suppress("UNCHECKED_CAST")
         val routines = values[1] as List<RoutineWithExercises>
         @Suppress("UNCHECKED_CAST")
-        val sessions = values[2] as List<WorkoutSession>
+        val allExercises = values[2] as List<Exercise>
         @Suppress("UNCHECKED_CAST")
-        val sets = values[3] as List<WorkoutSet>
-        val activeSession = values[4] as SessionWithSets?
-        val syncStatus = values[5] as CloudSyncStatus
+        val sessions = values[3] as List<WorkoutSession>
+        @Suppress("UNCHECKED_CAST")
+        val sets = values[4] as List<WorkoutSet>
+        val activeSession = values[5] as SessionWithSets?
+        val syncStatus = values[6] as CloudSyncStatus
 
         val today = LocalDate.now()
         val trackingStart = LocalDate.ofEpochDay(prefs.trackingStartEpochDay)
@@ -118,6 +124,7 @@ class KovaViewModel(
             isLoading = false,
             preferences = prefs,
             routines = routines,
+            allExercises = allExercises,
             allSessions = sessions,
             allSets = sets,
             activeSession = activeSession,
@@ -137,12 +144,11 @@ class KovaViewModel(
 
     fun getExerciseAnalytics(exerciseId: Long): ExerciseAnalytics {
         val state = uiState.value
-        val exercise = state.routines
-            .flatMap { it.exercises }
-            .firstOrNull { it.id == exerciseId }
+        val exercise = state.allExercises.firstOrNull { it.id == exerciseId }
+        val equivalentIds = ExerciseLinkResolver.equivalentExerciseIds(exerciseId, state.allExercises)
         val sessionsById = state.allSessions.associateBy { it.id }
         val setsBySession = state.allSets
-            .filter { it.exerciseId == exerciseId && it.isCompleted && it.reps > 0 }
+            .filter { it.exerciseId != null && it.exerciseId in equivalentIds && it.isCompleted && it.reps > 0 }
             .groupBy { it.sessionId }
 
         val pairs = setsBySession.mapNotNull { (sessionId, sets) ->
@@ -152,7 +158,7 @@ class KovaViewModel(
         }
 
         val isBw = exercise?.isBodyweight
-            ?: state.allSets.firstOrNull { it.exerciseId == exerciseId }?.isBodyweightSnapshot
+            ?: state.allSets.firstOrNull { it.exerciseId != null && it.exerciseId in equivalentIds }?.isBodyweightSnapshot
             ?: false
 
         return ProgressAnalyticsEngine.analyzeExercise(
@@ -164,10 +170,12 @@ class KovaViewModel(
 
     fun getLastSessionSetsForExercise(exerciseId: Long, excludeSessionId: Long? = null): List<WorkoutSet> {
         val state = uiState.value
+        val equivalentIds = ExerciseLinkResolver.equivalentExerciseIds(exerciseId, state.allExercises)
         val sessionsById = state.allSessions.associateBy { it.id }
         val candidateSessions = state.allSets
             .filter {
-                it.exerciseId == exerciseId &&
+                it.exerciseId != null &&
+                    it.exerciseId in equivalentIds &&
                     it.sessionId != excludeSessionId &&
                     it.isCompleted &&
                     it.reps > 0
@@ -184,6 +192,32 @@ class KovaViewModel(
                     .thenBy { it.first.id }
             )
         return candidateSessions?.second.orEmpty()
+    }
+
+    fun getLinkedPeers(exercise: Exercise): List<Pair<Exercise, RoutineDay>> {
+        val state = uiState.value
+        val routinesById = state.routines.associate { it.routine.id to it.routine }
+        val activeExercises = state.routines.flatMap { it.activeExercises }
+        return ExerciseLinkResolver.linkedActivePeers(exercise, activeExercises)
+            .mapNotNull { peer ->
+                val routine = routinesById[peer.routineDayId] ?: return@mapNotNull null
+                peer to routine
+            }
+            .sortedWith(compareBy<Pair<Exercise, RoutineDay>> { it.second.sortOrder }.thenBy { it.second.id })
+    }
+
+    fun getLinkableOptionsForExisting(exercise: Exercise): List<LinkableExerciseOption> {
+        val state = uiState.value
+        val routinesById = state.routines.associate { it.routine.id to it.routine }
+        val activeExercises = state.routines.flatMap { it.activeExercises }
+        return ExerciseLinkResolver.linkableOptionsForExisting(exercise, activeExercises, routinesById)
+    }
+
+    fun getLinkableOptionsForNew(targetRoutineDayId: Long): List<LinkableExerciseOption> {
+        val state = uiState.value
+        val routinesById = state.routines.associate { it.routine.id to it.routine }
+        val activeExercises = state.routines.flatMap { it.activeExercises }
+        return ExerciseLinkResolver.linkableOptionsForNew(targetRoutineDayId, activeExercises, routinesById)
     }
 
     fun getSetsForSession(sessionId: Long): List<WorkoutSet> {
@@ -220,11 +254,12 @@ class KovaViewModel(
         name: String,
         colorHex: String,
         targetExerciseCount: Int,
+        includeInRotation: Boolean = true,
         onCreated: (Long) -> Unit = {}
     ) {
         viewModelScope.launch {
             runCatching {
-                repository.createRoutineDay(name, colorHex, targetExerciseCount)
+                repository.createRoutineDay(name, colorHex, targetExerciseCount, includeInRotation)
             }.onSuccess { id ->
                 onCreated(id)
             }
@@ -233,6 +268,10 @@ class KovaViewModel(
 
     fun updateRoutineDay(routine: RoutineDay) {
         viewModelScope.launch { repository.updateRoutineDay(routine) }
+    }
+
+    fun reorderRoutines(orderedRoutineIds: List<Long>) {
+        viewModelScope.launch { repository.reorderRoutines(orderedRoutineIds) }
     }
 
     fun archiveRoutineDay(routineId: Long) {
@@ -247,6 +286,7 @@ class KovaViewModel(
         name: String,
         isMandatory: Boolean,
         defaultRestSeconds: Int? = null,
+        linkWithExerciseId: Long? = null,
         onCreated: (Long) -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -257,10 +297,34 @@ class KovaViewModel(
                     isMandatory = isMandatory,
                     isBodyweight = false,
                     notes = "",
-                    defaultRestSeconds = defaultRestSeconds
+                    defaultRestSeconds = defaultRestSeconds,
+                    linkWithExerciseId = linkWithExerciseId
                 )
             }.onSuccess { id ->
+                if (linkWithExerciseId != null) {
+                    showMessage("Ejercicio añadido y unido · gráfica compartida")
+                }
                 onCreated(id)
+            }
+        }
+    }
+
+    fun linkExercises(exerciseId: Long, targetExerciseId: Long) {
+        viewModelScope.launch {
+            val ok = repository.linkExercises(exerciseId, targetExerciseId)
+            if (ok) {
+                showMessage("Ejercicios unidos · ahora comparten gráfica y pesos")
+            } else {
+                showMessage("No se pudieron unir esos ejercicios")
+            }
+        }
+    }
+
+    fun unlinkExercise(exerciseId: Long) {
+        viewModelScope.launch {
+            val ok = repository.unlinkExercise(exerciseId)
+            if (ok) {
+                showMessage("Ejercicio desvinculado · tus registros siguen intactos")
             }
         }
     }
@@ -329,16 +393,23 @@ class KovaViewModel(
                     val duration = latestExercise?.defaultRestSeconds ?: prefs.defaultRestSeconds
                     restTimerManager.start(duration, set.exerciseNameSnapshot)
                 }
-                // Check live PR against ALL prior completed sets (past sessions AND earlier sets in this session)
+                // Check live PR against ALL prior completed sets (past sessions AND earlier sets in this session,
+                // including all linked exercises across other routines)
                 if (set.exerciseId != null) {
+                    val equivalentIds = ExerciseLinkResolver.equivalentExerciseIds(
+                        set.exerciseId,
+                        uiState.value.allExercises
+                    )
                     val pastSessionsSets = uiState.value.allSets.filter {
-                        it.exerciseId == set.exerciseId &&
+                        it.exerciseId != null &&
+                            it.exerciseId in equivalentIds &&
                             it.sessionId != set.sessionId &&
                             it.isCompleted &&
                             it.reps > 0
                     }
                     val otherSetsIncludingToday = uiState.value.allSets.filter {
-                        it.exerciseId == set.exerciseId &&
+                        it.exerciseId != null &&
+                            it.exerciseId in equivalentIds &&
                             it.id != set.id &&
                             it.isCompleted &&
                             it.reps > 0

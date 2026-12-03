@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kova.app.BuildConfig
 import com.kova.app.domain.model.AccentPalette
 import com.kova.app.domain.model.ThemeMode
 import com.kova.app.domain.model.UserPreferences
@@ -65,6 +66,8 @@ import java.util.Locale
 fun SettingsScreen(
     preferences: UserPreferences,
     canDrawOverlays: Boolean,
+    showLiveUpdatesSetting: Boolean,
+    canPostPromotedNotifications: Boolean,
     onUpdateWeeklyGoal: (Int) -> Unit,
     onUpdateWeightUnit: (WeightUnit) -> Unit,
     onUpdateThemeMode: (ThemeMode) -> Unit,
@@ -73,6 +76,7 @@ fun SettingsScreen(
     onUpdateAutoStartRestTimer: (Boolean) -> Unit,
     onUpdateSoundAndHaptics: (Boolean) -> Unit,
     onRequestOverlayPermission: () -> Unit,
+    onRequestPromotedNotificationPermission: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onGoogleDriveClick: () -> Unit,
@@ -193,6 +197,36 @@ fun SettingsScreen(
                         containerColor = if (canDrawOverlays) colors.successSoft else colors.accentSoft,
                         contentColor = if (canDrawOverlays) colors.success else colors.accentText
                     )
+                }
+
+                if (showLiveUpdatesSetting) {
+                    SettingsDivider()
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onRequestPromotedNotificationPermission),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Cronómetro en pantalla bloqueada", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
+                            Text(
+                                text = if (canPostPromotedNotifications) {
+                                    "Visible en pantalla bloqueada y Always-On"
+                                } else {
+                                    "Activa Live Updates para verlo con pantalla apagada"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.inkSecondary
+                            )
+                        }
+                        KovaStatusPill(
+                            text = if (canPostPromotedNotifications) "Activo" else "Activar",
+                            containerColor = if (canPostPromotedNotifications) colors.successSoft else colors.accentSoft,
+                            contentColor = if (canPostPromotedNotifications) colors.success else colors.accentText
+                        )
+                    }
                 }
 
                 SettingsDivider()
@@ -418,7 +452,7 @@ fun SettingsScreen(
 
         item {
             Text(
-                text = "Kova v1.0.0 · Kotlin + Jetpack Compose + Room SQLite",
+                text = "Kova v${BuildConfig.VERSION_NAME} · Kotlin + Jetpack Compose + Room SQLite",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.inkTertiary,
                 modifier = Modifier

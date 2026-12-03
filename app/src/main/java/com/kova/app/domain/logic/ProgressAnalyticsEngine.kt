@@ -75,7 +75,9 @@ object ProgressAnalyticsEngine {
                     totalReps = totalReps,
                     isPureBodyweight = isPureBw,
                     bestSetDescription = bestDesc,
-                    progressionScore = bestScore
+                    progressionScore = bestScore,
+                    routineDayName = session.routineDayNameSnapshot,
+                    routineColorHex = session.routineColorHexSnapshot
                 )
             }
             .sortedWith(compareBy<ExerciseSessionPoint> { it.date }.thenBy { it.sessionId })

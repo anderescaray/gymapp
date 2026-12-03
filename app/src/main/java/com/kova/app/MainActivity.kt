@@ -1,6 +1,8 @@
 package com.kova.app
 
 import android.Manifest
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -34,6 +36,7 @@ import java.time.LocalDate
 class MainActivity : ComponentActivity() {
 
     private var canDrawOverlaysState by mutableStateOf(false)
+    private var canPostPromotedNotificationsState by mutableStateOf(false)
     private var requestedNotificationPermissionOnce = false
 
     private val viewModel: KovaViewModel by viewModels {
@@ -91,6 +94,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         canDrawOverlaysState = Settings.canDrawOverlays(this)
+        canPostPromotedNotificationsState = checkCanPostPromotedNotifications()
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -130,7 +134,10 @@ class MainActivity : ComponentActivity() {
                 KovaAppRoot(
                     viewModel = viewModel,
                     canDrawOverlays = canDrawOverlaysState,
+                    showLiveUpdatesSetting = Build.VERSION.SDK_INT >= 36,
+                    canPostPromotedNotifications = canPostPromotedNotificationsState,
                     onRequestOverlayPermission = { openOverlayPermissionSettings() },
+                    onRequestPromotedNotificationPermission = { openPromotedNotificationSettings() },
                     onRequestExportJson = {
                         val fileName = "kova-backup-${LocalDate.now()}.json"
                         exportBackupLauncher.launch(fileName)
@@ -146,6 +153,27 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         canDrawOverlaysState = Settings.canDrawOverlays(this)
+        canPostPromotedNotificationsState = checkCanPostPromotedNotifications()
+    }
+
+    private fun checkCanPostPromotedNotifications(): Boolean {
+        if (Build.VERSION.SDK_INT < 36) return true
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
+        return runCatching { nm.canPostPromotedNotifications() }.getOrDefault(false)
+    }
+
+    private fun openPromotedNotificationSettings() {
+        maybeRequestNotificationsPermission()
+        if (Build.VERSION.SDK_INT >= 36) {
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            }
+            if (runCatching { startActivity(intent) }.isSuccess) return
+        }
+        val fallback = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        }
+        runCatching { startActivity(fallback) }
     }
 
     private fun maybeRequestNotificationsPermission() {

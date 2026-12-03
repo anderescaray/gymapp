@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,7 +32,10 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.HorizontalRule
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +61,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kova.app.domain.logic.LinkableExerciseOption
 import com.kova.app.domain.logic.WeightFormatter
 import com.kova.app.domain.model.ChartMetric
 import com.kova.app.domain.model.Exercise
@@ -71,6 +77,7 @@ import com.kova.app.ui.components.KovaSecondaryButton
 import com.kova.app.ui.components.KovaSectionHeader
 import com.kova.app.ui.components.KovaSegmentedControl
 import com.kova.app.ui.components.KovaStatusPill
+import com.kova.app.ui.components.LinkExercisePickerSheet
 import com.kova.app.ui.components.parseHexColor
 import com.kova.app.ui.theme.KovaTheme
 import com.kova.app.ui.theme.tabular
@@ -81,16 +88,21 @@ import java.util.Locale
 private val historyRowDateFormatter = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.forLanguageTag("es-ES"))
 private val manualRmDateFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("es-ES"))
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExerciseDetailScreen(
     exercise: Exercise?,
     routineDay: RoutineDay?,
     analytics: ExerciseAnalytics,
+    linkedPeers: List<Pair<Exercise, RoutineDay>>,
+    linkableOptions: List<LinkableExerciseOption>,
     unit: WeightUnit,
     defaultRestSeconds: Int,
     onBack: () -> Unit,
     onUpdateExercise: (Exercise) -> Unit,
-    onUpdateManualOneRm: (exerciseId: Long, oneRmKg: Double?) -> Unit
+    onUpdateManualOneRm: (exerciseId: Long, oneRmKg: Double?) -> Unit,
+    onLinkExercise: (exerciseId: Long, targetExerciseId: Long) -> Unit,
+    onUnlinkExercise: (exerciseId: Long) -> Unit
 ) {
     val colors = KovaTheme.colors
     if (exercise == null) {
@@ -112,8 +124,11 @@ fun ExerciseDetailScreen(
     }
     var showEditExerciseSheet by remember { mutableStateOf(false) }
     var showManualOneRmSheet by remember { mutableStateOf(false) }
+    var showLinkPickerSheet by remember { mutableStateOf(false) }
+    var showUnlinkConfirm by remember { mutableStateOf(false) }
 
     val reversedHistory = remember(analytics.points) { analytics.points.reversed() }
+    val isLinkedAcrossRoutines = linkedPeers.isNotEmpty()
 
     LazyColumn(
         modifier = Modifier
@@ -160,9 +175,9 @@ fun ExerciseDetailScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(Modifier.height(4.dp))
-                        Row(
+                        FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             if (routineDay != null) {
                                 KovaStatusPill(
@@ -170,6 +185,14 @@ fun ExerciseDetailScreen(
                                     containerColor = colors.surfaceTonal,
                                     contentColor = colors.inkPrimary,
                                     leadingDotColor = parseHexColor(routineDay.colorHex)
+                                )
+                            }
+                            linkedPeers.forEach { (_, peerRoutine) ->
+                                KovaStatusPill(
+                                    text = peerRoutine.name,
+                                    containerColor = colors.accentSoft,
+                                    contentColor = colors.accentText,
+                                    leadingDotColor = parseHexColor(peerRoutine.colorHex)
                                 )
                             }
                             KovaStatusPill(
@@ -185,20 +208,39 @@ fun ExerciseDetailScreen(
                         }
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(colors.surface)
-                        .clickable { showEditExerciseSheet = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Editar ejercicio",
-                        tint = colors.inkSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (linkableOptions.isNotEmpty() || isLinkedAcrossRoutines) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(if (isLinkedAcrossRoutines) colors.accentSoft else colors.surface)
+                                .clickable { showLinkPickerSheet = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Link,
+                                contentDescription = "Unir ejercicio con otra rutina",
+                                tint = if (isLinkedAcrossRoutines) colors.accentText else colors.inkSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(colors.surface)
+                            .clickable { showEditExerciseSheet = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Editar ejercicio",
+                            tint = colors.inkSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
@@ -279,7 +321,8 @@ fun ExerciseDetailScreen(
                     prIndex = analytics.prPointIndexByMetric[selectedMetric],
                     unit = unit,
                     isBodyweightExercise = analytics.isBodyweightExercise,
-                    isPureBodyweightSeries = analytics.isPureBodyweightSeries
+                    isPureBodyweightSeries = analytics.isPureBodyweightSeries,
+                    showRoutineTag = isLinkedAcrossRoutines
                 )
             }
         }
@@ -314,6 +357,20 @@ fun ExerciseDetailScreen(
             }
         }
 
+        // Unified Exercise Link Card (share charts & weights across routines)
+        if (isLinkedAcrossRoutines || linkableOptions.isNotEmpty()) {
+            item {
+                UnifiedExerciseLinkCard(
+                    currentRoutine = routineDay,
+                    currentExercise = exercise,
+                    linkedPeers = linkedPeers,
+                    canLinkMore = linkableOptions.isNotEmpty(),
+                    onAddLink = { showLinkPickerSheet = true },
+                    onUnlink = { showUnlinkConfirm = true }
+                )
+            }
+        }
+
         // Historical Sessions Timeline
         if (reversedHistory.isNotEmpty()) {
             item {
@@ -329,11 +386,24 @@ fun ExerciseDetailScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = point.date.format(historyRowDateFormatter).replaceFirstChar { it.uppercase() },
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.inkPrimary
-                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = point.date.format(historyRowDateFormatter).replaceFirstChar { it.uppercase() },
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.inkPrimary
+                            )
+                            if (isLinkedAcrossRoutines && point.routineDayName.isNotBlank()) {
+                                KovaStatusPill(
+                                    text = point.routineDayName,
+                                    containerColor = colors.surfaceTonal,
+                                    contentColor = colors.inkSecondary,
+                                    leadingDotColor = parseHexColor(point.routineColorHex)
+                                )
+                            }
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -388,8 +458,12 @@ fun ExerciseDetailScreen(
         ExerciseEditorSheet(
             existing = exercise,
             defaultRestSeconds = defaultRestSeconds,
+            linkCandidates = linkableOptions,
+            linkedPeers = linkedPeers,
+            onLinkExistingWith = { targetId -> onLinkExercise(exercise.id, targetId) },
+            onUnlinkExisting = { onUnlinkExercise(exercise.id) },
             onDismiss = { showEditExerciseSheet = false },
-            onSave = { name, mandatory, rest ->
+            onSave = { name, mandatory, rest, _ ->
                 onUpdateExercise(
                     exercise.copy(
                         name = name,
@@ -400,6 +474,45 @@ fun ExerciseDetailScreen(
                     )
                 )
                 showEditExerciseSheet = false
+            }
+        )
+    }
+
+    if (showLinkPickerSheet) {
+        LinkExercisePickerSheet(
+            sourceExerciseName = exercise.name,
+            options = linkableOptions,
+            onDismiss = { showLinkPickerSheet = false },
+            onSelect = { targetId ->
+                onLinkExercise(exercise.id, targetId)
+                showLinkPickerSheet = false
+            }
+        )
+    }
+
+    if (showUnlinkConfirm) {
+        AlertDialog(
+            onDismissRequest = { showUnlinkConfirm = false },
+            containerColor = colors.surface,
+            title = { Text("¿Desvincular este ejercicio?", color = colors.inkPrimary) },
+            text = {
+                Text(
+                    "Cada rutina volverá a mostrar su propia gráfica por separado. Ninguno de tus pesos ni sesiones pasadas se borrará.",
+                    color = colors.inkSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showUnlinkConfirm = false
+                    onUnlinkExercise(exercise.id)
+                }) {
+                    Text("Desvincular", color = colors.danger, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUnlinkConfirm = false }) {
+                    Text("Cancelar", color = colors.inkSecondary)
+                }
             }
         )
     }
@@ -764,6 +877,164 @@ private fun RecordTile(
                 color = colors.inkPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UnifiedExerciseLinkCard(
+    currentRoutine: RoutineDay?,
+    currentExercise: Exercise,
+    linkedPeers: List<Pair<Exercise, RoutineDay>>,
+    canLinkMore: Boolean,
+    onAddLink: () -> Unit,
+    onUnlink: () -> Unit
+) {
+    val colors = KovaTheme.colors
+    if (linkedPeers.isEmpty()) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.border),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(onClick = onAddLink)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(colors.surfaceTonal),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Link,
+                            contentDescription = null,
+                            tint = colors.accentText,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = "Unir con otro día",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.inkPrimary
+                        )
+                        Text(
+                            text = "Comparte gráfica y pesos si lo haces en otra rutina",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inkSecondary
+                        )
+                    }
+                }
+                KovaStatusPill(
+                    text = "+ Unir",
+                    containerColor = colors.accentSoft,
+                    contentColor = colors.accentText
+                )
+            }
+        }
+        return
+    }
+
+    KovaCard(contentPadding = PaddingValues(16.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Link,
+                    contentDescription = null,
+                    tint = colors.accentText,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "Gráfica y pesos compartidos",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.inkPrimary
+                )
+            }
+            Text(
+                text = "${linkedPeers.size + 1} días",
+                style = MaterialTheme.typography.labelMedium.tabular(),
+                color = colors.accentText
+            )
+        }
+
+        Spacer(Modifier.height(6.dp))
+
+        Text(
+            text = "Todos los registros, PR y última sesión de estos días se unifican automáticamente.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.inkSecondary
+        )
+
+        Spacer(Modifier.height(10.dp))
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (currentRoutine != null) {
+                KovaStatusPill(
+                    text = "${currentRoutine.name} · ${currentExercise.name}",
+                    containerColor = colors.accentSoft,
+                    contentColor = colors.accentText,
+                    leadingDotColor = parseHexColor(currentRoutine.colorHex)
+                )
+            }
+            linkedPeers.forEach { (peer, peerRoutine) ->
+                KovaStatusPill(
+                    text = "${peerRoutine.name} · ${peer.name}",
+                    containerColor = colors.surfaceTonal,
+                    contentColor = colors.inkPrimary,
+                    leadingDotColor = parseHexColor(peerRoutine.colorHex)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (canLinkMore) {
+                KovaSecondaryButton(
+                    text = "Unir otro",
+                    icon = Icons.Rounded.Link,
+                    onClick = onAddLink,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            KovaSecondaryButton(
+                text = "Desvincular",
+                icon = Icons.Rounded.LinkOff,
+                containerColor = colors.dangerSoft,
+                contentColor = colors.danger,
+                borderColor = colors.dangerBorder,
+                onClick = onUnlink,
+                modifier = if (canLinkMore) Modifier.weight(1f) else Modifier.fillMaxWidth()
             )
         }
     }
