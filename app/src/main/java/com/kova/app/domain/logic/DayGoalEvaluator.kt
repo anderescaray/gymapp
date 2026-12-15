@@ -1,5 +1,6 @@
 package com.kova.app.domain.logic
 
+import com.kova.app.tr
 import com.kova.app.domain.model.DayCompletionStatus
 import com.kova.app.domain.model.Exercise
 import com.kova.app.domain.model.WorkoutSet
@@ -59,24 +60,24 @@ object DayGoalEvaluator {
         }
 
         val headline = when {
-            effectiveTarget == 0 -> "Añade ejercicios a esta rutina para fijar tu objetivo"
-            isComplete && extraCompleted > 0 -> "¡Objetivo superado! (+$extraCompleted extra${if (extraCompleted > 1) "s" else ""})"
-            isComplete -> "¡Objetivo del día completado!"
+            effectiveTarget == 0 -> tr("Add exercises to this routine to set your goal", "Añade ejercicios a esta rutina para fijar tu objetivo")
+            isComplete && extraCompleted > 0 -> tr("Goal exceeded! (+$extraCompleted extra)", "¡Objetivo superado! (+$extraCompleted extra${if (extraCompleted > 1) "s" else ""})")
+            isComplete -> tr("Daily goal complete!", "¡Objetivo del día completado!")
             mandatoryRemaining > 0 && optionalRemaining > 0 -> {
-                val mTxt = if (mandatoryRemaining == 1) "1 obligatorio" else "$mandatoryRemaining obligatorios"
-                val oTxt = if (optionalRemaining == 1) "1 opcional" else "$optionalRemaining opcionales"
-                "Faltan $mTxt y $oTxt"
+                val mTxt = if (mandatoryRemaining == 1) tr("1 required", "1 obligatorio") else tr("$mandatoryRemaining required", "$mandatoryRemaining obligatorios")
+                val oTxt = if (optionalRemaining == 1) tr("1 optional", "1 opcional") else tr("$optionalRemaining optional", "$optionalRemaining opcionales")
+                tr("Remaining: $mTxt and $oTxt", "Faltan $mTxt y $oTxt")
             }
             mandatoryRemaining > 0 -> {
-                if (mandatoryRemaining == 1) "Te falta 1 obligatorio para completar el día"
-                else "Te faltan $mandatoryRemaining obligatorios para completar el día"
+                if (mandatoryRemaining == 1) tr("1 required exercise left to finish today", "Te falta 1 obligatorio para completar el día")
+                else tr("$mandatoryRemaining required exercises left to finish today", "Te faltan $mandatoryRemaining obligatorios para completar el día")
             }
             optionalRemaining > 0 -> {
-                val prefix = if (mandatoryTotal > 0) "Obligatorios listos · " else ""
-                if (optionalRemaining == 1) "${prefix}Elige 1 opcional más"
-                else "${prefix}Elige $optionalRemaining opcionales más"
+                val prefix = if (mandatoryTotal > 0) tr("Required exercises done · ", "Obligatorios listos · ") else ""
+                if (optionalRemaining == 1) tr("${prefix}Choose 1 more optional exercise", "${prefix}Elige 1 opcional más")
+                else tr("${prefix}Choose $optionalRemaining more optional exercises", "${prefix}Elige $optionalRemaining opcionales más")
             }
-            else -> "Sigue sumando ejercicios"
+            else -> tr("Keep adding exercises", "Sigue sumando ejercicios")
         }
 
         return DayCompletionStatus(

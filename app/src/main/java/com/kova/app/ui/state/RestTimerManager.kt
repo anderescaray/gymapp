@@ -172,7 +172,8 @@ class RestTimerManager(
                 } else {
                     _state.update { it.copy(remainingSeconds = leftSec) }
                 }
-                delay(200L)
+                // Wake at the next visible second instead of polling five times per second.
+                delay((leftMillis - (leftSec - 1) * 1000L).coerceIn(1L, 1000L))
             }
         }
     }

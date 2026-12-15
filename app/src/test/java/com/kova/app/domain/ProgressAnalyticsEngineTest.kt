@@ -76,7 +76,7 @@ class ProgressAnalyticsEngineTest {
 
         assertEquals(ProgressTrend.PLATEAU, analytics.trend)
         assertTrue(analytics.plateauSessionCount >= 3)
-        assertTrue(analytics.summaryMessage.contains("sesiones"))
+        assertTrue(analytics.summaryMessage.contains("sessions"))
     }
 
     @Test

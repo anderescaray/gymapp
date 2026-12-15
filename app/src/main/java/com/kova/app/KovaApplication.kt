@@ -2,6 +2,7 @@ package com.kova.app
 
 import android.app.Activity
 import android.app.Application
+import android.content.res.Configuration
 import android.os.Bundle
 import com.kova.app.data.local.KovaDatabase
 import com.kova.app.data.local.UserPreferencesRepository
@@ -28,8 +29,14 @@ class KovaApplication : Application() {
     val restTimerManager: RestTimerManager by lazy { RestTimerManager(this, appScope) }
     val cloudSyncProvider: CloudSyncProvider by lazy { GoogleDriveSyncManager() }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        loadAppLanguage()
+    }
+
     override fun onCreate() {
         super.onCreate()
+        loadAppLanguage()
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var startedActivities = 0
             private var isChangingConfigurations = false

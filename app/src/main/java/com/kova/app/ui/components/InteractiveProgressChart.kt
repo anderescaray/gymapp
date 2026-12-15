@@ -1,6 +1,11 @@
 package com.kova.app.ui.components
 
-import androidx.compose.foundation.Canvas
+import com.kova.app.tr
+import com.kova.app.appLocale
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.semantics.*
+import androidx.compose.foundation.layout.fillMaxHeight
+import kotlin.math.roundToInt
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -8,14 +13,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -24,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -42,11 +44,9 @@ import com.kova.app.domain.model.WeightUnit
 import com.kova.app.ui.theme.KovaTheme
 import com.kova.app.ui.theme.tabular
 import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlin.math.abs
 
-private val shortDateFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("es-ES"))
-private val fullDateFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("es-ES"))
+private val shortDateFormatter get() = DateTimeFormatter.ofPattern("d MMM", appLocale)
+private val fullDateFormatter get() = DateTimeFormatter.ofPattern("d MMM yyyy", appLocale)
 
 @Composable
 fun InteractiveProgressChart(
@@ -70,7 +70,7 @@ fun InteractiveProgressChart(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Completa sesiones para ver tu evolución aquí",
+                text = tr("Complete a session to see your progress here", "Completa sesiones para ver tu evolución aquí"),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.inkTertiary
             )
@@ -78,15 +78,24 @@ fun InteractiveProgressChart(
         return
     }
 
-    var selectedIndex by remember(points.size) {
-        mutableIntStateOf(points.lastIndex)
+    val selection = remember(points) { mutableIntStateOf(points.lastIndex) }
+    val safeSelected = selection.intValue
+    val values = remember(points, metric, isPureBodyweightSeries) {
+        points.map { it.valueFor(metric, isPureBodyweightSeries) }
     }
-
-    LaunchedEffect(points.size, metric) {
-        selectedIndex = points.lastIndex
+    val low = remember(values) { values.minOrNull() ?: 0.0 }
+    val high = remember(values) { values.maxOrNull() ?: 0.0 }
+    val padding = maxOf(0.5, (high - low) * 0.18)
+    val floor = (low - padding).coerceAtLeast(0.0)
+    val ceiling = high + padding
+    val previous = values.getOrNull(safeSelected - 1)
+    val delta = previous?.takeIf { it > 0 }?.let { (values[safeSelected] / it - 1) * 100 }
+    fun select(index: Int) {
+        if (selection.intValue != index) {
+            selection.intValue = index
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
     }
-
-    val safeSelected = selectedIndex.coerceIn(0, points.lastIndex)
     val selectedPoint = points[safeSelected]
     val selectedValueText = formatChartValue(
         rawValue = selectedPoint.valueFor(metric, isPureBodyweightSeries),
@@ -98,277 +107,135 @@ fun InteractiveProgressChart(
     val isSelectedPr = prIndex == safeSelected && points.size >= 2
 
     val lineColor = if (colors.isDark) colors.accent else colors.accentText
-    val prColor = colors.success
-    val gridColor = colors.border
-
+    val title = when (metric) {
+        ChartMetric.ESTIMATED_1RM -> tr("Estimated 1RM", "1RM estimado")
+        ChartMetric.MAX_WEIGHT -> if (isBodyweightExercise) tr("Max added weight", "Lastre máximo") else tr("Max weight", "Peso máximo")
+        ChartMetric.TOTAL_VOLUME -> if (isPureBodyweightSeries) tr("Total reps", "Repeticiones totales") else tr("Volume", "Volumen")
+        ChartMetric.BEST_REPS -> tr("Most reps in one set", "Repeticiones en la mejor serie")
+    }
+    val date = selectedPoint.date.format(fullDateFormatter)
     Column(modifier = modifier.fillMaxWidth()) {
-        // Live Scrubbing Readout Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom
-        ) {
-            Column {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = selectedValueText,
-                        style = MaterialTheme.typography.headlineMedium.tabular().copy(fontWeight = FontWeight.Bold),
-                        color = colors.inkPrimary
-                    )
-                    if (isSelectedPr) {
-                        KovaStatusPill(
-                            text = "PR",
-                            containerColor = colors.successSoft,
-                            contentColor = colors.success,
-                            borderColor = colors.successBorder
-                        )
-                    }
-                }
-                val routinePrefix = if (showRoutineTag && selectedPoint.routineDayName.isNotBlank()) {
-                    "${selectedPoint.routineDayName} · "
-                } else ""
-                Text(
-                    text = "${selectedPoint.date.format(fullDateFormatter)} · ${routinePrefix}Mejor serie: ${selectedPoint.bestSetDescription}",
-                    style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = colors.inkSecondary
-                )
-            }
+        Text("$title · $date", style = MaterialTheme.typography.labelMedium, color = colors.inkSecondary)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "${selectedPoint.sets.size} ${if (selectedPoint.sets.size == 1) "serie" else "series"}",
-                style = MaterialTheme.typography.labelMedium.tabular(),
-                color = colors.inkTertiary
+                selectedValueText,
+                style = MaterialTheme.typography.headlineMedium.tabular().copy(fontWeight = FontWeight.Bold),
+                color = colors.inkPrimary,
+                modifier = Modifier.weight(1f, fill = false)
             )
+            if (isSelectedPr) {
+                KovaStatusPill("PR", containerColor = colors.warningSoft, contentColor = colors.warning)
+            }
         }
-
-        Spacer(Modifier.height(14.dp))
-
-        val values = remember(points, metric, isPureBodyweightSeries) {
-            points.map { it.valueFor(metric, isPureBodyweightSeries) }
+        val comparison = when {
+            points.size == 1 -> tr("First session logged", "Primera sesión registrada")
+            previous == null -> tr("Start of period", "Inicio del periodo")
+            delta == null -> tr("Previous · ", "Anterior · ") + formatChartValue(previous, metric, unit, isBodyweightExercise, isPureBodyweightSeries)
+            delta == 0.0 -> tr("No change from previous session", "Sin cambios respecto a la anterior")
+            else -> String.format(appLocale, tr("%+.1f%% vs previous session", "%+.1f %% respecto a la anterior"), delta)
         }
-        val minVal = values.minOrNull() ?: 0.0
-        val maxVal = values.maxOrNull() ?: 1.0
-        val spread = (maxVal - minVal).let { if (it < 0.001) maxOf(1.0, maxVal * 0.2) else it }
-        val yMin = (minVal - spread * 0.18).coerceAtLeast(0.0)
-        val yMax = maxVal + spread * 0.18
-        val yRange = (yMax - yMin).coerceAtLeast(1.0)
+        Text(comparison, style = MaterialTheme.typography.bodySmall.tabular(),
+            color = if (delta != null && delta > 0) colors.accentText else colors.inkSecondary)
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(195.dp)
-        ) {
-            // Subtle Y-axis labels on left edge
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth().height(166.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(top = 6.dp, bottom = 26.dp),
+                Modifier.fillMaxHeight(),
+                horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = formatCompactAxisValue(yMax, metric, unit, isBodyweightExercise, isPureBodyweightSeries),
-                    style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = colors.inkTertiary
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = formatCompactAxisValue((yMax + yMin) / 2.0, metric, unit, isBodyweightExercise, isPureBodyweightSeries),
-                    style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = colors.inkTertiary
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = formatCompactAxisValue(yMin, metric, unit, isBodyweightExercise, isPureBodyweightSeries),
-                    style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = colors.inkTertiary
-                )
-            }
-
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 42.dp, end = 10.dp, top = 12.dp, bottom = 26.dp)
-                    .pointerInput(points.size, metric) {
-                        detectTapGestures { offset ->
-                            val idx = findNearestIndex(offset.x, size.width.toFloat(), points.size)
-                            if (idx != selectedIndex) {
-                                selectedIndex = idx
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                        }
-                    }
-                    .pointerInput(points.size, metric) {
-                        detectHorizontalDragGestures { change, _ ->
-                            change.consume()
-                            val idx = findNearestIndex(change.position.x, size.width.toFloat(), points.size)
-                            if (idx != selectedIndex) {
-                                selectedIndex = idx
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                        }
-                    }
-            ) {
-                val w = size.width
-                val h = size.height
-                val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
-
-                // Horizontal dashed gridlines
-                listOf(0f, 0.5f, 1f).forEach { frac ->
-                    val y = h * frac
-                    drawLine(
-                        color = gridColor.copy(alpha = 0.7f),
-                        start = Offset(0f, y),
-                        end = Offset(w, y),
-                        strokeWidth = 1.dp.toPx(),
-                        pathEffect = dashEffect
+                for (tick in listOf(ceiling, (ceiling + floor) / 2, floor)) {
+                    Text(
+                        formatCompactAxisValue(tick, metric, unit, isBodyweightExercise, isPureBodyweightSeries),
+                        style = MaterialTheme.typography.bodySmall.tabular(), color = colors.inkTertiary
                     )
                 }
-
-                val coords = values.mapIndexed { idx, v ->
-                    val x = if (points.size == 1) {
-                        w * 0.5f
-                    } else {
-                        (idx.toFloat() / points.lastIndex.toFloat()) * w
+            }
+            Box(Modifier.weight(1f).fillMaxHeight().padding(end = 10.dp, top = 9.dp, bottom = 9.dp)
+                .semantics {
+                    contentDescription = "$title, $date, $selectedValueText"
+                    if (points.size > 1) {
+                        progressBarRangeInfo = ProgressBarRangeInfo(safeSelected.toFloat(), 0f..points.lastIndex.toFloat(), points.size - 2)
+                        setProgress {
+                            select(it.roundToInt().coerceIn(points.indices))
+                            true
+                        }
                     }
-                    val normY = ((v - yMin) / yRange).toFloat().coerceIn(0f, 1f)
-                    val y = h - (normY * h)
-                    Offset(x, y)
                 }
-
-                // Vertical cursor hairline at selected point
-                val selCoord = coords[safeSelected]
-                drawLine(
-                    color = lineColor.copy(alpha = 0.35f),
-                    start = Offset(selCoord.x, 0f),
-                    end = Offset(selCoord.x, h),
-                    strokeWidth = 1.5.dp.toPx(),
-                    pathEffect = dashEffect
-                )
-
-                if (coords.size >= 2) {
-                    val strokePath = buildSmoothBezierPath(coords)
-                    val fillPath = Path().apply {
-                        addPath(strokePath)
-                        lineTo(coords.last().x, h)
-                        lineTo(coords.first().x, h)
+                .pointerInput(selection, points.size) {
+                    detectTapGestures { select(findNearestIndex(it.x, size.width.toFloat(), points.size)) }
+                }
+                .pointerInput(selection, points.size) {
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        select(findNearestIndex(change.position.x, size.width.toFloat(), points.size))
+                    }
+                }
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val coords = values.mapIndexed { i, v ->
+                        Offset(if (values.size == 1) w / 2 else w * i / values.lastIndex,
+                            h * ((ceiling - v) / (ceiling - floor)).toFloat())
+                    }
+                    val curve = buildSmoothBezierPath(coords)
+                    val area = Path().apply {
+                        addPath(curve)
+                        lineTo(w, h)
+                        lineTo(0f, h)
                         close()
                     }
-
-                    drawPath(
-                        path = fillPath,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                lineColor.copy(alpha = if (colors.isDark) 0.24f else 0.16f),
-                                lineColor.copy(alpha = 0.0f)
-                            ),
-                            startY = 0f,
-                            endY = h
-                        )
-                    )
-
-                    drawPath(
-                        path = strokePath,
-                        color = lineColor,
-                        style = Stroke(
-                            width = 3.dp.toPx(),
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round
-                        )
-                    )
-                }
-
-                // Data dots
-                coords.forEachIndexed { idx, pt ->
-                    val isPr = prIndex == idx && points.size >= 2
-                    val isSel = idx == safeSelected
-                    when {
-                        isSel -> {
-                            drawCircle(
-                                color = (if (isPr) prColor else lineColor).copy(alpha = 0.22f),
-                                radius = 11.dp.toPx(),
-                                center = pt
-                            )
-                            drawCircle(
-                                color = colors.surface,
-                                radius = 6.dp.toPx(),
-                                center = pt
-                            )
-                            drawCircle(
-                                color = if (isPr) prColor else lineColor,
-                                radius = 4.2.dp.toPx(),
-                                center = pt
-                            )
+                    val wash = Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.30f), lineColor.copy(alpha = 0f)))
+                    val stroke = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val dashed = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx()))
+                    val peak = prIndex?.takeIf { coords.size > 1 }?.let { coords.getOrNull(it) }
+                    onDrawBehind {
+                        for (row in 0..4) {
+                            val y = h * row / 4
+                            drawLine(colors.border, Offset(0f, y), Offset(w, y), pathEffect = dashed)
                         }
-                        isPr -> {
-                            drawCircle(
-                                color = prColor.copy(alpha = 0.20f),
-                                radius = 7.dp.toPx(),
-                                center = pt
-                            )
-                            drawCircle(
-                                color = prColor,
-                                radius = 3.6.dp.toPx(),
-                                center = pt
-                            )
+                        if (coords.size > 1) {
+                            drawPath(area, wash)
+                            drawPath(curve, lineColor, style = stroke)
+                            if (coords.size <= 16) coords.forEach {
+                                drawCircle(lineColor, 3.dp.toPx(), it)
+                                drawCircle(colors.surface, 1.5.dp.toPx(), it)
+                            }
                         }
-                        else -> {
-                            drawCircle(
-                                color = lineColor,
-                                radius = 2.8.dp.toPx(),
-                                center = pt
-                            )
+                        if (peak != null) {
+                            drawCircle(colors.surface, 6.dp.toPx(), peak)
+                            drawCircle(colors.warning, 4.dp.toPx(), peak)
                         }
+                        val focus = coords[selection.intValue]
+                        val tint = if (focus == peak) colors.warning else lineColor
+                        drawLine(tint.copy(alpha = .55f), Offset(focus.x, 0f), Offset(focus.x, h), 1.dp.toPx())
+                        drawCircle(tint.copy(alpha = .18f), 11.dp.toPx(), focus)
+                        drawCircle(colors.surface, 7.dp.toPx(), focus)
+                        drawCircle(tint, 5.dp.toPx(), focus)
                     }
-                }
-            }
-
-            // Bottom X-axis date labels
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(start = 42.dp, end = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = points.first().date.format(shortDateFormatter),
-                    style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = colors.inkTertiary
-                )
-                if (points.size >= 3) {
-                    Text(
-                        text = points[points.size / 2].date.format(shortDateFormatter),
-                        style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = colors.inkTertiary
-                    )
-                }
-                if (points.size >= 2) {
-                    Text(
-                        text = points.last().date.format(shortDateFormatter),
-                        style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = colors.inkTertiary
-                    )
-                }
+                })
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(points.first().date.format(shortDateFormatter), style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
+            if (points.size > 1) {
+                Text("${safeSelected + 1} / ${points.size}", style = MaterialTheme.typography.labelMedium.tabular(), color = colors.accentText)
+                Text(points.last().date.format(shortDateFormatter), style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
             }
         }
+        Spacer(Modifier.height(12.dp))
+        val routine = if (showRoutineTag) selectedPoint.routineDayName else ""
+        val count = selectedPoint.sets.size
+        Text(
+            listOf(routine, if (count == 1) tr("1 set", "1 serie") else tr("$count sets", "$count series"), tr("Best: ${selectedPoint.bestSetDescription}", "Mejor: ${selectedPoint.bestSetDescription}"))
+                .filter { it.isNotBlank() }.joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall.tabular(), color = colors.inkSecondary
+        )
     }
 }
 
-private fun findNearestIndex(touchX: Float, width: Float, count: Int): Int {
+internal fun findNearestIndex(touchX: Float, width: Float, count: Int): Int {
     if (count <= 1 || width <= 0f) return 0
-    var bestIdx = 0
-    var bestDist = Float.MAX_VALUE
-    for (i in 0 until count) {
-        val x = (i.toFloat() / (count - 1).toFloat()) * width
-        val d = abs(touchX - x)
-        if (d < bestDist) {
-            bestDist = d
-            bestIdx = i
-        }
-    }
-    return bestIdx
+    return ((touchX / width).coerceIn(0f, 1f) * (count - 1)).roundToInt()
 }
 
 private fun buildSmoothBezierPath(points: List<Offset>): Path {
@@ -404,8 +271,8 @@ private fun formatChartValue(
         WeightFormatter.formatWeight(rawValue, unit, isBodyweightExercise)
     }
     ChartMetric.TOTAL_VOLUME -> {
-        if (isPureBodyweightSeries) "${rawValue.toInt()} reps tot."
-        else if (isBodyweightExercise && rawValue <= 0.01) "PC"
+        if (isPureBodyweightSeries) tr("${rawValue.toInt()} total reps", "${rawValue.toInt()} reps tot.")
+        else if (isBodyweightExercise && rawValue <= 0.01) tr("BW", "PC")
         else WeightFormatter.formatVolume(rawValue, unit)
     }
     ChartMetric.BEST_REPS -> "${rawValue.toInt()} reps"
@@ -419,7 +286,7 @@ private fun formatCompactAxisValue(
     isPureBodyweightSeries: Boolean
 ): String = when (metric) {
     ChartMetric.ESTIMATED_1RM -> {
-        if (isPureBodyweightSeries) "${rawValue.toInt()}"
+        if (isPureBodyweightSeries) WeightFormatter.formatNumber(rawValue)
         else WeightFormatter.formatNumber(WeightFormatter.kgToDisplay(rawValue, unit))
     }
     ChartMetric.MAX_WEIGHT -> {
@@ -428,12 +295,12 @@ private fun formatCompactAxisValue(
     }
     ChartMetric.TOTAL_VOLUME -> {
         if (isPureBodyweightSeries) {
-            "${rawValue.toInt()}"
+            WeightFormatter.formatNumber(rawValue)
         } else {
             val disp = WeightFormatter.kgToDisplay(rawValue, unit)
-            if (disp >= 1000.0) String.format(Locale.US, "%.1fk", disp / 1000.0)
-            else "${disp.toInt()}"
+            if (disp >= 1000.0) String.format(appLocale, "%.1fk", disp / 1000.0)
+            else WeightFormatter.formatNumber(disp)
         }
     }
-    ChartMetric.BEST_REPS -> "${rawValue.toInt()}"
+    ChartMetric.BEST_REPS -> WeightFormatter.formatNumber(rawValue)
 }

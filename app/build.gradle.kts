@@ -12,8 +12,8 @@ android {
         applicationId = "com.kova.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -35,10 +35,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions.unitTests.isIncludeAndroidResources = true
+
     buildFeatures {
         compose = true
         buildConfig = true
     }
+
+    // Keep default resources and Spanish translations for system UI components.
+    androidResources.localeFilters += listOf("en", "es")
 
     packaging {
         resources {
@@ -78,6 +83,8 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)
+    testImplementation("org.robolectric:robolectric:4.16.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4:1.11.1")
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.org.json)
 }

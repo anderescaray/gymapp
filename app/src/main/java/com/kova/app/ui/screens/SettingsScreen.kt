@@ -1,5 +1,6 @@
 package com.kova.app.ui.screens
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Replay
@@ -43,9 +43,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kova.app.AppLanguage
 import com.kova.app.BuildConfig
+import com.kova.app.appLanguage
+import com.kova.app.appLocale
+import com.kova.app.selectAppLanguage
+import com.kova.app.tr
 import com.kova.app.domain.model.AccentPalette
 import com.kova.app.domain.model.ThemeMode
 import com.kova.app.domain.model.UserPreferences
@@ -60,7 +66,6 @@ import com.kova.app.ui.theme.KovaTheme
 import com.kova.app.ui.theme.tabular
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 @Composable
 fun SettingsScreen(
@@ -79,7 +84,6 @@ fun SettingsScreen(
     onRequestPromotedNotificationPermission: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
-    onGoogleDriveClick: () -> Unit,
     onReopenOnboarding: () -> Unit,
     onClearAllData: () -> Unit
 ) {
@@ -95,22 +99,43 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Column {
-                Text(
-                    text = "PREFERENCIAS",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.inkSecondary
-                )
-                Text(
-                    text = "Ajustes",
-                    style = MaterialTheme.typography.displayLarge,
-                    color = colors.inkPrimary
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = tr("PREFERENCES", "PREFERENCIAS"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.inkSecondary
+                    )
+                    Text(
+                        text = tr("Settings", "Ajustes"),
+                        style = MaterialTheme.typography.displayLarge,
+                        color = colors.inkPrimary
+                    )
+                }
+                com.kova.app.ui.components.GuideButton()
+            }
+        }
+        item {
+            val context = LocalContext.current
+            val activity = LocalActivity.current
+            KovaCard(contentPadding = PaddingValues(18.dp)) {
+                Text(tr("Language", "Idioma"), style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
+                Spacer(Modifier.height(8.dp))
+                KovaSegmentedControl(
+                    options = AppLanguage.entries,
+                    selectedOption = appLanguage,
+                    labelProvider = { it.nativeName },
+                    onSelect = { language ->
+                        context.selectAppLanguage(language)
+                        // Restore navigation and the running workout with fresh localized resources.
+                        activity?.recreate()
+                    }
                 )
             }
         }
 
         // Training Preferences
-        item { KovaSectionHeader(title = "Entrenamiento") }
+        item { KovaSectionHeader(title = tr("Training", "Entrenamiento")) }
         item {
             KovaCard(contentPadding = PaddingValues(18.dp)) {
                 Row(
@@ -119,8 +144,12 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Objetivo semanal", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
-                        Text("Días mínimos de lunes a domingo", style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
+                        Text(tr("Weekly goal", "Objetivo semanal"), style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
+                        Text(
+                            tr("Minimum days from Monday to Sunday", "Días mínimos de lunes a domingo"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inkSecondary
+                        )
                     }
                     KovaStepper(
                         value = preferences.weeklyGoalDays,
@@ -133,11 +162,11 @@ fun SettingsScreen(
                 SettingsDivider()
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Unidades de peso", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
+                    Text(tr("Weight units", "Unidades de peso"), style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
                     KovaSegmentedControl(
                         options = WeightUnit.entries,
                         selectedOption = preferences.weightUnit,
-                        labelProvider = { if (it == WeightUnit.KG) "Kilogramos (kg)" else "Libras (lb)" },
+                        labelProvider = { if (it == WeightUnit.KG) tr("Kilograms (kg)", "Kilogramos (kg)") else tr("Pounds (lb)", "Libras (lb)") },
                         onSelect = onUpdateWeightUnit
                     )
                 }
@@ -150,7 +179,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Descanso por defecto", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
+                        Text(tr("Default rest time", "Descanso por defecto"), style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
                         Text(
                             text = "${preferences.defaultRestSeconds}s",
                             style = MaterialTheme.typography.labelLarge.tabular(),
@@ -169,8 +198,8 @@ fun SettingsScreen(
                 SettingsDivider()
 
                 SettingsSwitchRow(
-                    title = "Descanso automático",
-                    subtitle = "Empieza al marcar cada serie",
+                    title = tr("Automatic rest timer", "Descanso automático"),
+                    subtitle = tr("Starts when you complete a set", "Empieza al marcar cada serie"),
                     checked = preferences.autoStartRestTimer,
                     onCheckedChange = onUpdateAutoStartRestTimer
                 )
@@ -185,15 +214,19 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Descanso flotante", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
+                        Text(tr("Floating rest timer", "Descanso flotante"), style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
                         Text(
-                            text = if (canDrawOverlays) "Visible sobre otras apps" else "Actívalo para verlo al cambiar de app",
+                            text = if (canDrawOverlays) {
+                                tr("Visible over other apps", "Visible sobre otras apps")
+                            } else {
+                                tr("See the timer while using other apps", "Actívalo para verlo al cambiar de app")
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.inkSecondary
                         )
                     }
                     KovaStatusPill(
-                        text = if (canDrawOverlays) "Activo" else "Activar",
+                        text = if (canDrawOverlays) tr("On", "Activo") else tr("Enable", "Activar"),
                         containerColor = if (canDrawOverlays) colors.successSoft else colors.accentSoft,
                         contentColor = if (canDrawOverlays) colors.success else colors.accentText
                     )
@@ -210,19 +243,23 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Cronómetro en pantalla bloqueada", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
+                            Text(
+                                tr("Lock screen timer", "Cronómetro en pantalla bloqueada"),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.inkPrimary
+                            )
                             Text(
                                 text = if (canPostPromotedNotifications) {
-                                    "Visible en pantalla bloqueada y Always-On"
+                                    tr("Visible on the lock screen and always-on display", "Visible en pantalla bloqueada y Always-On")
                                 } else {
-                                    "Activa Live Updates para verlo con pantalla apagada"
+                                    tr("Enable Live Updates to see it while the phone is locked", "Activa Live Updates para verlo con pantalla apagada")
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.inkSecondary
                             )
                         }
                         KovaStatusPill(
-                            text = if (canPostPromotedNotifications) "Activo" else "Activar",
+                            text = if (canPostPromotedNotifications) tr("On", "Activo") else tr("Enable", "Activar"),
                             containerColor = if (canPostPromotedNotifications) colors.successSoft else colors.accentSoft,
                             contentColor = if (canPostPromotedNotifications) colors.success else colors.accentText
                         )
@@ -232,8 +269,8 @@ fun SettingsScreen(
                 SettingsDivider()
 
                 SettingsSwitchRow(
-                    title = "Vibración al terminar",
-                    subtitle = "Vibra al acabar el descanso, incluso fuera de la app",
+                    title = tr("Vibrate when rest ends", "Vibración al terminar"),
+                    subtitle = tr("Works even when using another app", "Vibra al acabar el descanso, incluso fuera de la app"),
                     checked = preferences.soundAndHapticsEnabled,
                     onCheckedChange = onUpdateSoundAndHaptics
                 )
@@ -241,11 +278,11 @@ fun SettingsScreen(
         }
 
         // Visual Identity & Theme
-        item { KovaSectionHeader(title = "Apariencia") }
+        item { KovaSectionHeader(title = tr("Appearance", "Apariencia")) }
         item {
             KovaCard(contentPadding = PaddingValues(18.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Tema", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
+                    Text(tr("Theme", "Tema"), style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
                     KovaSegmentedControl(
                         options = ThemeMode.entries,
                         selectedOption = preferences.themeMode,
@@ -262,7 +299,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Color acento", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
+                        Text(tr("Accent color", "Color acento"), style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
                         Text(
                             text = preferences.accentPalette.displayName,
                             style = MaterialTheme.typography.labelMedium,
@@ -327,20 +364,23 @@ fun SettingsScreen(
             }
         }
 
-        // Local Backup & Future Google Drive Sync
-        item { KovaSectionHeader(title = "Copia de seguridad y nube") }
+        // Local backup
+        item { KovaSectionHeader(title = tr("Backup", "Copia de seguridad")) }
         item {
             KovaCard(contentPadding = PaddingValues(18.dp)) {
                 Text(
-                    text = "Base de datos local (SQLite)",
+                    text = tr("History and preferences", "Historial y preferencias"),
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.inkPrimary
                 )
                 Spacer(Modifier.height(4.dp))
                 val lastBackupLabel = preferences.lastBackupTimestampMillis?.let { ts ->
-                    val fmt = SimpleDateFormat("d MMM yyyy · HH:mm", Locale.forLanguageTag("es-ES"))
-                    "Última exportación: ${fmt.format(Date(ts))}"
-                } ?: "Tus datos viven 100% en tu teléfono, sin conexión ni cuentas."
+                    val fmt = SimpleDateFormat(tr("MMM d, yyyy · HH:mm", "d MMM yyyy · HH:mm"), appLocale)
+                    tr("Last export", "Última exportación") + ": " + fmt.format(Date(ts))
+                } ?: tr(
+                    "Your data stays on this phone. No connection or account required.",
+                    "Tus datos viven 100% en tu teléfono, sin conexión ni cuentas."
+                )
                 Text(
                     text = lastBackupLabel,
                     style = MaterialTheme.typography.bodySmall,
@@ -354,13 +394,13 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     KovaSecondaryButton(
-                        text = "Exportar JSON",
+                        text = tr("Export JSON", "Exportar JSON"),
                         icon = Icons.Rounded.Upload,
                         onClick = onExportBackup,
                         modifier = Modifier.weight(1f)
                     )
                     KovaSecondaryButton(
-                        text = "Importar",
+                        text = tr("Import", "Importar"),
                         icon = Icons.Rounded.Download,
                         onClick = onImportBackup,
                         modifier = Modifier.weight(1f)
@@ -369,76 +409,29 @@ fun SettingsScreen(
 
                 SettingsDivider()
 
-                // Future Google Drive Integration Card
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = colors.surfaceTonal,
-                    border = BorderStroke(1.dp, colors.border),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable(onClick = onGoogleDriveClick)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(colors.surface),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CloudQueue,
-                                contentDescription = null,
-                                tint = colors.accentText,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "Google Drive",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = colors.inkPrimary
-                                )
-                                KovaStatusPill(
-                                    text = "Preparado",
-                                    containerColor = colors.accentSoft,
-                                    contentColor = colors.accentText
-                                )
-                            }
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = "Arquitectura lista (kova-backup-v1.json en appDataFolder) para conectar OAuth cuando quieras sincronizar en la nube.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.inkSecondary
-                            )
-                        }
-                    }
-                }
+                Text(
+                    tr(
+                        "Save a backup outside this phone before updating. Importing replaces your current data.",
+                        "Guarda una copia fuera del móvil antes de actualizar. Importar sustituye los datos actuales."
+                    ),
+                    style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary
+                )
             }
         }
 
         // Tutorial & Data
-        item { KovaSectionHeader(title = "Datos y guía") }
+        item { KovaSectionHeader(title = tr("Data and guide", "Datos y guía")) }
         item {
             KovaCard(contentPadding = PaddingValues(18.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     KovaSecondaryButton(
-                        text = "Volver a ver el tutorial inicial",
+                        text = tr("Replay the introduction", "Volver a ver el tutorial inicial"),
                         icon = Icons.Rounded.Replay,
                         onClick = onReopenOnboarding,
                         modifier = Modifier.fillMaxWidth()
                     )
                     KovaSecondaryButton(
-                        text = "Borrar todos los datos",
+                        text = tr("Delete all data", "Borrar todos los datos"),
                         icon = Icons.Rounded.DeleteForever,
                         containerColor = colors.dangerSoft,
                         contentColor = colors.danger,
@@ -452,7 +445,7 @@ fun SettingsScreen(
 
         item {
             Text(
-                text = "Kova v${BuildConfig.VERSION_NAME} · Kotlin + Jetpack Compose + Room SQLite",
+                text = "Kova v${BuildConfig.VERSION_NAME} · " + tr("Offline", "Sin conexión"),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.inkTertiary,
                 modifier = Modifier
@@ -467,10 +460,13 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { confirmClearDialog = false },
             containerColor = colors.surface,
-            title = { Text("¿Borrar todos tus datos?", color = colors.inkPrimary) },
+            title = { Text(tr("Delete all your data?", "¿Borrar todos tus datos?"), color = colors.inkPrimary) },
             text = {
                 Text(
-                    "Se eliminarán todas tus rutinas, ejercicios e historial de entrenamientos en este teléfono. Puedes exportar una copia JSON antes.",
+                    tr(
+                        "This will delete all routines, exercises and workout history on this phone. You can export a JSON backup first.",
+                        "Se eliminarán todas tus rutinas, ejercicios e historial de entrenamientos en este teléfono. Puedes exportar una copia JSON antes."
+                    ),
                     color = colors.inkSecondary
                 )
             },
@@ -479,12 +475,12 @@ fun SettingsScreen(
                     confirmClearDialog = false
                     onClearAllData()
                 }) {
-                    Text("Borrar todo", color = colors.danger, fontWeight = FontWeight.Bold)
+                    Text(tr("Delete all", "Borrar todo"), color = colors.danger, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirmClearDialog = false }) {
-                    Text("Cancelar", color = colors.inkSecondary)
+                    Text(tr("Cancel", "Cancelar"), color = colors.inkSecondary)
                 }
             }
         )

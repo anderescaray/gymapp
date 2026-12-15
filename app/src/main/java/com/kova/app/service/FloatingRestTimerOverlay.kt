@@ -1,5 +1,6 @@
 package com.kova.app.service
 
+import com.kova.app.tr
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
@@ -457,10 +458,10 @@ class FloatingRestTimerOverlay(
         }
 
         val nextTimeText = if (state.isFinished) {
-            "¡Descanso listo!"
+            tr("Rest complete!", "¡Descanso listo!")
         } else {
             val formatted = WeightFormatter.formatDuration(state.remainingSeconds.toLong())
-            if (state.isRunning) formatted else "$formatted · Pausa"
+            if (state.isRunning) formatted else tr("$formatted · Paused", "$formatted · Pausa")
         }
         if (lastTimeText != nextTimeText) {
             timeTextView?.text = nextTimeText
@@ -626,6 +627,7 @@ class FloatingRestTimerOverlay(
         }
         return TextView(context).apply {
             text = "✕"
+            contentDescription = tr("Close timer", "Cerrar temporizador")
             setTextColor(Color.parseColor("#A0A6B1"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
@@ -829,7 +831,7 @@ class FloatingRestTimerOverlay(
     private class OverlayProgressRingView(context: Context) : View(context) {
         private val density = context.resources.displayMetrics.density
         private var progress: Float = 1f
-        private var ringColor: Int = Color.parseColor("#C6F635")
+        private var ringColor: Int = Color.parseColor("#70F2CA")
         private var isFinished: Boolean = false
 
         private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

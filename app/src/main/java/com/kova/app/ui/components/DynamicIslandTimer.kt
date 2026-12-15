@@ -1,5 +1,6 @@
 package com.kova.app.ui.components
 
+import com.kova.app.tr
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -130,13 +131,13 @@ fun DynamicIslandRestTimer(
                         }
                         Column(modifier = Modifier.weight(1f, fill = false)) {
                             Text(
-                                text = "¡Descanso listo!",
+                                text = tr("Rest complete!", "¡Descanso listo!"),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.islandInk
                             )
                             if (state.exerciseName.isNotBlank()) {
                                 Text(
-                                    text = "Siguiente serie · ${state.exerciseName}",
+                                    text = tr("Next set · ${state.exerciseName}", "Siguiente serie · ${state.exerciseName}"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.islandInkMuted,
                                     maxLines = 1,
@@ -200,7 +201,7 @@ fun DynamicIslandRestTimer(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Cerrar temporizador",
+                            contentDescription = tr("Close timer", "Cerrar temporizador"),
                             tint = colors.islandInkMuted,
                             modifier = Modifier.size(15.dp)
                         )
@@ -262,7 +263,7 @@ fun DynamicIslandRestTimer(
                                 )
                                 Spacer(Modifier.width(5.dp))
                                 Text(
-                                    text = if (state.isRunning) "Pausar" else "Reanudar",
+                                    text = if (state.isRunning) tr("Pause", "Pausar") else tr("Resume", "Reanudar"),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.islandInk
                                 )
@@ -281,7 +282,7 @@ fun DynamicIslandRestTimer(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Saltar descanso",
+                                text = tr("Skip rest", "Saltar descanso"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.islandInkMuted
                             )

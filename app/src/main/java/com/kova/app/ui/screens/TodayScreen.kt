@@ -1,11 +1,22 @@
 package com.kova.app.ui.screens
 
+import com.kova.app.tr
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -49,7 +60,7 @@ import com.kova.app.domain.logic.WeightFormatter
 import com.kova.app.domain.model.WeekStatus
 import com.kova.app.domain.model.WorkoutSession
 import com.kova.app.ui.components.KovaCard
-import com.kova.app.ui.components.KovaLogoMark
+import com.kova.app.ui.components.GuideButton
 import com.kova.app.ui.components.KovaPrimaryButton
 import com.kova.app.ui.components.KovaSectionHeader
 import com.kova.app.ui.components.KovaStatusPill
@@ -61,11 +72,10 @@ import com.kova.app.ui.theme.tabular
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
+import com.kova.app.appLocale
 
-private val spanishLocale = Locale.forLanguageTag("es-ES")
-private val todayHeaderFormatter = DateTimeFormatter.ofPattern("EEEE · d MMM", spanishLocale)
-private val shortHistoryDateFormatter = DateTimeFormatter.ofPattern("d MMM", spanishLocale)
+private val todayHeaderFormatter get() = DateTimeFormatter.ofPattern(tr("EEEE · MMM d", "EEEE · d MMM"), appLocale)
+private val shortHistoryDateFormatter get() = DateTimeFormatter.ofPattern(tr("MMM d", "d MMM"), appLocale)
 
 @Composable
 fun TodayScreen(
@@ -79,8 +89,11 @@ fun TodayScreen(
     val colors = KovaTheme.colors
     val today = LocalDate.now()
     val accentHighlight = Color(uiState.preferences.accentPalette.previewHexDark)
+    var selection by rememberSaveable(uiState.suggestedRoutine?.id, uiState.activeSession?.session?.id) {
+        mutableStateOf<Long?>(null)
+    }
     val finishedSessions = remember(uiState.allSessions) {
-        uiState.allSessions.filter { !it.isActive }.take(4)
+        uiState.allSessions.asSequence().filter { !it.isActive }.take(4).toList()
     }
 
     LazyColumn(
@@ -105,20 +118,17 @@ fun TodayScreen(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = today.format(todayHeaderFormatter).uppercase(spanishLocale),
+                        text = today.format(todayHeaderFormatter).uppercase(appLocale),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.inkSecondary
                     )
                     Text(
-                        text = "Hoy",
+                        text = tr("Today", "Hoy"),
                         style = MaterialTheme.typography.displayLarge,
                         color = colors.inkPrimary
                     )
                 }
-                KovaLogoMark(
-                    size = 42.dp,
-                    accentCollarColor = accentHighlight
-                )
+                GuideButton()
             }
         }
 
@@ -145,136 +155,110 @@ fun TodayScreen(
             }
         }
 
-        // Hero Suggested Routine Card
-        item {
-            val suggested = uiState.suggestedRoutine
+        if (uiState.activeSession == null) item {
+            val suggested = uiState.routines.firstOrNull { it.routine.id == selection }?.routine
+                ?: uiState.suggestedRoutine
             val suggestedWrapper = uiState.routines.firstOrNull { it.routine.id == suggested?.id }
             if (suggested != null && suggestedWrapper != null) {
-                val mandatoryCount = suggestedWrapper.mandatoryCount
-                val optionalCount = suggestedWrapper.optionalCount
-                val target = maxOf(suggested.targetExerciseCount, mandatoryCount)
-                val optionalNeeded = (target - mandatoryCount).coerceAtLeast(0)
-                val dotColor = parseHexColor(suggested.colorHex)
-
+                val exercises = suggestedWrapper.activeExercises
+                val mandatory = suggestedWrapper.mandatoryCount
+                val target = maxOf(suggested.targetExerciseCount, mandatory)
+                val tint = parseHexColor(suggested.colorHex)
+                val previous = remember(suggested.id, uiState.allSessions) {
+                    uiState.allSessions.firstOrNull { !it.isActive && it.routineDayId == suggested.id }
+                }
+                var expanded by rememberSaveable(suggested.id) { mutableStateOf(false) }
                 KovaCard(
-                    contentPadding = PaddingValues(22.dp),
+                    contentPadding = PaddingValues(0.dp),
+                    borderColor = colors.accentText.copy(alpha = 0.25f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    Column(Modifier.fillMaxWidth().routineContours(colors.accentText).padding(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) {
+                                KovaStatusPill(
+                                    text = when {
+                                        !suggested.includeInRotation -> tr("Extra day", "Día extra")
+                                        suggested.id == uiState.suggestedRoutine?.id -> tr("Next in rotation", "Siguiente en rotación")
+                                        else -> tr("Your choice", "Tu elección")
+                                    },
+                                    containerColor = colors.accentSoft,
+                                    contentColor = colors.accentText,
+                                    leadingDotColor = tint
+                                )
+                            }
+                            IconButton(onClick = { onOpenRoutineDetail(suggested.id) }) {
+                                Icon(Icons.Rounded.Tune, tr("Edit routine", "Configurar rutina"), tint = colors.inkPrimary)
+                            }
+                        }
+                        Text(suggested.name, style = MaterialTheme.typography.displaySmall, color = colors.inkPrimary)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            when {
+                                exercises.isEmpty() -> tr("Add exercises to get started", "Añade ejercicios para empezar")
+                                exercises.size < target -> tr("Goal of $target exercises · ${exercises.size} available", "Objetivo de $target ejercicios · ${exercises.size} disponibles")
+                                else -> tr("Goal of $target exercises · $mandatory required", "Meta de $target ejercicios · $mandatory obligatorios")
+                            },
+                            color = colors.inkSecondary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (previous != null) {
+                            val duration = ((previous.finishedAtEpochMillis ?: previous.startedAtEpochMillis) -
+                                previous.startedAtEpochMillis) / 60_000
+                            Text(
+                                tr("Last time", "Última vez") + " · ${previous.date.format(shortHistoryDateFormatter)}" +
+                                    if (duration > 0) " · $duration min" else "",
+                                color = colors.inkSecondary,
+                                style = MaterialTheme.typography.bodySmall.tabular()
+                            )
+                        }
+                        if (exercises.isNotEmpty()) {
+                            Text(
+                                if (expanded) tr("Hide exercises  −", "Ocultar ejercicios  −") else tr("Show exercises  +", "Ver ejercicios  +"),
+                                color = colors.accentText,
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.clickable { expanded = !expanded }.padding(vertical = 14.dp)
+                            )
+                            if (expanded) {
+                                exercises.forEachIndexed { index, exercise ->
+                                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                                        Text((index + 1).toString().padStart(2, '0'), color = colors.accentText,
+                                            style = MaterialTheme.typography.labelMedium.tabular(), modifier = Modifier.width(30.dp))
+                                        Text(exercise.name, color = colors.inkPrimary, modifier = Modifier.weight(1f),
+                                            style = MaterialTheme.typography.bodyMedium)
+                                        if (!exercise.isMandatory) Text(tr("Optional", "Opcional"), color = colors.inkSecondary,
+                                            style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        KovaPrimaryButton(
+                            text = if (exercises.isEmpty()) tr("Add exercises", "Añadir ejercicios") else tr("Start workout", "Empezar sesión"),
+                            icon = if (exercises.isEmpty()) Icons.Rounded.Add else Icons.Rounded.PlayArrow,
+                            onClick = {
+                                if (exercises.isEmpty()) onOpenRoutineDetail(suggested.id)
+                                else onStartWorkout(suggested.id)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                if (uiState.routines.size > 1) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        Modifier.padding(top = 10.dp).fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        KovaStatusPill(
-                            text = if (suggested.includeInRotation) "Siguiente en rotación" else "Día disponible",
-                            containerColor = colors.accentSoft,
-                            contentColor = colors.accentText,
-                            leadingDotColor = dotColor
-                        )
-                        Text(
-                            text = "Configurar",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.inkSecondary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(100.dp))
-                                .clickable { onOpenRoutineDetail(suggested.id) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-
-                    Spacer(Modifier.height(14.dp))
-
-                    Text(
-                        text = suggested.name,
-                        style = MaterialTheme.typography.displaySmall,
-                        color = colors.inkPrimary
-                    )
-
-                    Spacer(Modifier.height(6.dp))
-
-                    val subtitle = when {
-                        suggestedWrapper.activeExercises.isEmpty() ->
-                            "Añade ejercicios a este día para empezar a registrar"
-                        suggestedWrapper.activeExercises.size < target ->
-                            "Objetivo: $target ejercicios · Tienes ${suggestedWrapper.activeExercises.size} añadidos"
-                        optionalNeeded > 0 ->
-                            "Objetivo: $target ejercicios · $mandatoryCount obligatorios + $optionalNeeded de $optionalCount opcionales"
-                        else ->
-                            "Objetivo: $target ejercicios · $mandatoryCount obligatorios"
-                    }
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.inkSecondary
-                    )
-
-                    Spacer(Modifier.height(20.dp))
-
-                    val hasActiveOther = uiState.activeSession != null
-                    KovaPrimaryButton(
-                        text = if (hasActiveOther) "Volver al entreno en curso" else "Empezar ${suggested.name}",
-                        icon = Icons.Rounded.PlayArrow,
-                        onClick = {
-                            if (hasActiveOther) onResumeActiveWorkout()
-                            else onStartWorkout(suggested.id)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    if (uiState.routines.size > 1 && !hasActiveOther) {
-                        val otherRotation = uiState.routines.filter {
-                            it.routine.includeInRotation && it.routine.id != suggested.id
-                        }
-                        val extraRoutines = uiState.routines.filter {
-                            !it.routine.includeInRotation && it.routine.id != suggested.id
-                        }
-                        if (otherRotation.isNotEmpty()) {
-                            Spacer(Modifier.height(14.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "O cambiar:",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.inkTertiary
-                                )
-                                otherRotation.forEach { other ->
-                                    TodayRoutineQuickChip(
-                                        name = other.routine.name,
-                                        colorHex = other.routine.colorHex,
-                                        isExtra = false,
-                                        onClick = { onStartWorkout(other.routine.id) }
-                                    )
-                                }
-                            }
-                        }
-                        if (extraRoutines.isNotEmpty()) {
-                            Spacer(Modifier.height(if (otherRotation.isNotEmpty()) 8.dp else 14.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Día extra:",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.inkTertiary
-                                )
-                                extraRoutines.forEach { extra ->
-                                    TodayRoutineQuickChip(
-                                        name = extra.routine.name,
-                                        colorHex = extra.routine.colorHex,
-                                        isExtra = true,
-                                        onClick = { onStartWorkout(extra.routine.id) }
-                                    )
-                                }
-                            }
+                        Text(tr("Switch to", "Cambiar a"), style = MaterialTheme.typography.labelMedium, color = colors.inkSecondary)
+                        uiState.routines.forEach { other ->
+                            val routine = other.routine
+                            if (routine.id != suggested.id) TodayRoutineQuickChip(
+                                name = routine.name + if (routine.includeInRotation) "" else " · extra",
+                                colorHex = routine.colorHex,
+                                isExtra = !routine.includeInRotation,
+                                onClick = { selection = routine.id }
+                            )
                         }
                     }
                 }
@@ -284,19 +268,19 @@ fun TodayScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Crea tu primera rutina",
+                        text = tr("Create your first routine", "Crea tu primera rutina"),
                         style = MaterialTheme.typography.headlineSmall,
                         color = colors.inkPrimary
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Añade días como Push, Pull o Leg y define tus ejercicios obligatorios y opcionales.",
+                        text = tr("Add days like Push, Pull or Legs and choose which exercises are required or optional.", "Añade días como Push, Pull o Leg y define tus ejercicios obligatorios y opcionales."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.inkSecondary
                     )
                     Spacer(Modifier.height(16.dp))
                     KovaPrimaryButton(
-                        text = "Ir a Rutinas",
+                        text = tr("Go to Routines", "Ir a Rutinas"),
                         icon = Icons.Rounded.Add,
                         onClick = onOpenRoutines,
                         modifier = Modifier.fillMaxWidth()
@@ -315,7 +299,7 @@ fun TodayScreen(
                     else -> if (colors.isDark) colors.accent else colors.accentText
                 }
                 val progress = (week.daysTrained.toFloat() / week.weeklyGoal.toFloat()).coerceIn(0f, 1f)
-                val dayLabels = listOf("L", "M", "X", "J", "V", "S", "D")
+                val dayLabels = tr("MTWTFSS", "LMXJVSD").map { it.toString() }
 
                 KovaCard(
                     contentPadding = PaddingValues(20.dp),
@@ -341,7 +325,7 @@ fun TodayScreen(
                                     color = colors.inkPrimary
                                 )
                                 Text(
-                                    text = "días",
+                                    text = tr("days", "días"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.inkTertiary
                                 )
@@ -353,17 +337,18 @@ fun TodayScreen(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "ESTA SEMANA",
+                                text = tr("THIS WEEK", "ESTA SEMANA"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.inkSecondary
                             )
                             Text(
                                 text = when {
-                                    met -> "¡Objetivo cumplido!"
-                                    week.isMathematicallyMissed -> "Semana justa · suma lo que puedas"
+                                    met -> tr("Goal reached", "Meta cumplida")
+                                    week.isMathematicallyMissed -> tr("Keep going", "Sigue sumando")
                                     else -> {
                                         val left = (week.weeklyGoal - week.daysTrained).coerceAtLeast(1)
-                                        "Te ${if (left == 1) "falta 1 día" else "faltan $left días"}"
+                                        if (left == 1) tr("1 day left", "Te falta 1 día")
+                                        else tr("$left days left", "Te faltan $left días")
                                     }
                                 },
                                 style = MaterialTheme.typography.titleLarge,
@@ -384,13 +369,13 @@ fun TodayScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "${uiState.weeklyStreak} sem. racha",
+                                        text = tr("${uiState.weeklyStreak} wk streak", "${uiState.weeklyStreak} sem. racha"),
                                         style = MaterialTheme.typography.labelMedium.tabular(),
                                         color = colors.inkSecondary
                                     )
                                 }
                                 Text(
-                                    text = "· ${uiState.thisMonthWorkoutCount} este mes",
+                                    text = tr("· ${uiState.thisMonthWorkoutCount} this month", "· ${uiState.thisMonthWorkoutCount} este mes"),
                                     style = MaterialTheme.typography.labelMedium.tabular(),
                                     color = colors.inkTertiary
                                 )
@@ -403,23 +388,25 @@ fun TodayScreen(
                     // 7-day miniature week bar
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
                     ) {
                         week.days.forEachIndexed { idx, cell ->
                             val trained = cell.hasWorkout
                             val bg = when {
-                                trained -> colors.success
+                                trained -> colors.accent
                                 cell.isToday -> colors.accentSoft
                                 else -> colors.surfaceTonal
                             }
                             val textCol = when {
-                                trained -> Color.White
+                                trained -> colors.onAccent
                                 cell.isToday -> colors.accentText
                                 else -> colors.inkSecondary
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .weight(1f, fill = false)
+                                    .widthIn(max = 36.dp)
+                                    .aspectRatio(1f)
                                     .clip(CircleShape)
                                     .background(bg)
                                     .then(
@@ -435,7 +422,7 @@ fun TodayScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Check,
                                         contentDescription = dayLabels[idx],
-                                        tint = Color.White,
+                                        tint = colors.onAccent,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 } else {
@@ -456,10 +443,10 @@ fun TodayScreen(
         if (finishedSessions.isNotEmpty()) {
             item {
                 KovaSectionHeader(
-                    title = "Últimas sesiones",
+                    title = tr("Recent sessions", "Últimas sesiones"),
                     trailing = {
                         Text(
-                            text = "Ver calendario",
+                            text = tr("View calendar", "Ver calendario"),
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.accentText,
                             modifier = Modifier
@@ -551,12 +538,12 @@ private fun ActiveSessionBanner(
                 }
                 Column {
                     Text(
-                        text = "$routineName en curso",
+                        text = tr("$routineName in progress", "$routineName en curso"),
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.islandInk
                     )
                     Text(
-                        text = "$completedCount/$targetCount ejercicios · ${WeightFormatter.formatDuration(elapsedSec)}",
+                        text = "$completedCount/$targetCount " + tr("exercises", "ejercicios") + " · ${WeightFormatter.formatDuration(elapsedSec)}",
                         style = MaterialTheme.typography.bodySmall.tabular(),
                         color = colors.islandInkMuted
                     )
@@ -567,7 +554,7 @@ private fun ActiveSessionBanner(
                 color = accentHighlight
             ) {
                 Text(
-                    text = "Seguir",
+                    text = tr("Resume", "Seguir"),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     color = Color(0xFF0E1203),
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
@@ -646,7 +633,7 @@ private fun TodayRoutineQuickChip(
             .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -662,5 +649,28 @@ private fun TodayRoutineQuickChip(
                 color = colors.inkPrimary
             )
         }
+    }
+}
+
+// Cache the contour lines at their rendered size. Only the upper right corner carries detail.
+private fun Modifier.routineContours(tint: Color) = drawWithCache {
+    val w = size.width
+    val h = minOf(size.height, 220.dp.toPx())
+    val wash = Brush.radialGradient(
+        listOf(tint.copy(alpha = 0.16f), Color.Transparent),
+        center = androidx.compose.ui.geometry.Offset(w, 0f),
+        radius = w * 0.82f
+    )
+    val lines = Path().apply {
+        repeat(13) { i ->
+            val t = i / 12f
+            moveTo(w * (0.50f + 0.32f * t), 0f)
+            cubicTo(w * 0.88f, h * 0.20f, w * (0.44f + t * 0.48f), h * 0.55f, w, h * (0.75f - 0.48f * t))
+        }
+    }
+    val stroke = Stroke(width = 1.dp.toPx())
+    onDrawBehind {
+        drawRect(wash)
+        drawPath(lines, tint.copy(alpha = 0.11f), style = stroke)
     }
 }

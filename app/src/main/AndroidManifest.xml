@@ -34,7 +34,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Temporizador flotante de descanso entre series" />
+                android:value="Floating rest timer between workout sets" />
         </service>
     </application>
 

@@ -1,5 +1,6 @@
 package com.kova.app.ui.state
 
+import com.kova.app.tr
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -24,6 +25,11 @@ import com.kova.app.domain.model.WorkoutSession
 import com.kova.app.domain.model.WorkoutSet
 import com.kova.app.domain.sync.CloudSyncProvider
 import com.kova.app.domain.sync.CloudSyncStatus
+import com.kova.app.domain.sync.KovaBackupSnapshot
+import com.kova.app.domain.sync.KovaBackupCodec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -47,7 +53,18 @@ data class KovaUiState(
     val weeklyStreak: Int = 0,
     val thisMonthWorkoutCount: Int = 0,
     val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus.ReadyToConfigure
-)
+) {
+    // Share indexes across all exercises shown in this snapshot. No allocation on unused screens.
+    internal val sessionsById by lazy { allSessions.associateBy { it.id } }
+    private val completedByExercise by lazy {
+        allSets.asSequence().filter { it.isCompleted && it.reps > 0 }.groupBy { it.exerciseId }
+    }
+
+    internal fun completedSets(ids: Set<Long>): List<WorkoutSet> =
+        if (ids.size == 1) completedByExercise[ids.first()].orEmpty()
+        else ids.flatMap { completedByExercise[it].orEmpty() }
+            .sortedWith(compareBy<WorkoutSet> { it.sessionId }.thenBy { it.setIndex }.thenBy { it.id })
+}
 
 class KovaViewModel(
     private val repository: KovaRepository,
@@ -81,7 +98,6 @@ class KovaViewModel(
         repository.allExercisesFlow,
         repository.allSessionsFlow,
         repository.allSetsFlow,
-        repository.activeSessionWithSetsFlow,
         cloudSyncProvider.status
     ) { values ->
         val prefs = values[0] as UserPreferences
@@ -93,8 +109,11 @@ class KovaViewModel(
         val sessions = values[3] as List<WorkoutSession>
         @Suppress("UNCHECKED_CAST")
         val sets = values[4] as List<WorkoutSet>
-        val activeSession = values[5] as SessionWithSets?
-        val syncStatus = values[6] as CloudSyncStatus
+        // Both lists are already ordered by Room. Avoid a second full history query per edit.
+        val activeSession = sessions.firstOrNull { it.isActive }?.let { active ->
+            SessionWithSets(session = active, sets = sets.filter { it.sessionId == active.id })
+        }
+        val syncStatus = values[5] as CloudSyncStatus
 
         val today = LocalDate.now()
         val trackingStart = LocalDate.ofEpochDay(prefs.trackingStartEpochDay)
@@ -134,7 +153,7 @@ class KovaViewModel(
             thisMonthWorkoutCount = monthCount,
             cloudSyncStatus = syncStatus
         )
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = KovaUiState(isLoading = true)
@@ -146,9 +165,8 @@ class KovaViewModel(
         val state = uiState.value
         val exercise = state.allExercises.firstOrNull { it.id == exerciseId }
         val equivalentIds = ExerciseLinkResolver.equivalentExerciseIds(exerciseId, state.allExercises)
-        val sessionsById = state.allSessions.associateBy { it.id }
-        val setsBySession = state.allSets
-            .filter { it.exerciseId != null && it.exerciseId in equivalentIds && it.isCompleted && it.reps > 0 }
+        val sessionsById = state.sessionsById
+        val setsBySession = state.completedSets(equivalentIds)
             .groupBy { it.sessionId }
 
         val pairs = setsBySession.mapNotNull { (sessionId, sets) ->
@@ -171,15 +189,9 @@ class KovaViewModel(
     fun getLastSessionSetsForExercise(exerciseId: Long, excludeSessionId: Long? = null): List<WorkoutSet> {
         val state = uiState.value
         val equivalentIds = ExerciseLinkResolver.equivalentExerciseIds(exerciseId, state.allExercises)
-        val sessionsById = state.allSessions.associateBy { it.id }
-        val candidateSessions = state.allSets
-            .filter {
-                it.exerciseId != null &&
-                    it.exerciseId in equivalentIds &&
-                    it.sessionId != excludeSessionId &&
-                    it.isCompleted &&
-                    it.reps > 0
-            }
+        val sessionsById = state.sessionsById
+        val candidateSessions = state.completedSets(equivalentIds)
+            .filter { it.sessionId != excludeSessionId }
             .groupBy { it.sessionId }
             .mapNotNull { (sId, sets) ->
                 val session = sessionsById[sId] ?: return@mapNotNull null
@@ -277,7 +289,7 @@ class KovaViewModel(
     fun archiveRoutineDay(routineId: Long) {
         viewModelScope.launch {
             repository.archiveRoutineDay(routineId)
-            showMessage("Día de rutina eliminado")
+            showMessage(tr("Routine day removed", "Día de rutina eliminado"))
         }
     }
 
@@ -302,7 +314,7 @@ class KovaViewModel(
                 )
             }.onSuccess { id ->
                 if (linkWithExerciseId != null) {
-                    showMessage("Ejercicio añadido y unido · gráfica compartida")
+                    showMessage(tr("Exercise added and linked to shared progress", "Ejercicio añadido y unido · gráfica compartida"))
                 }
                 onCreated(id)
             }
@@ -313,9 +325,9 @@ class KovaViewModel(
         viewModelScope.launch {
             val ok = repository.linkExercises(exerciseId, targetExerciseId)
             if (ok) {
-                showMessage("Ejercicios unidos · ahora comparten gráfica y pesos")
+                showMessage(tr("Exercises linked · charts and weights are now shared", "Ejercicios unidos · ahora comparten gráfica y pesos"))
             } else {
-                showMessage("No se pudieron unir esos ejercicios")
+                showMessage(tr("Could not link these exercises", "No se pudieron unir esos ejercicios"))
             }
         }
     }
@@ -324,7 +336,7 @@ class KovaViewModel(
         viewModelScope.launch {
             val ok = repository.unlinkExercise(exerciseId)
             if (ok) {
-                showMessage("Ejercicio desvinculado · tus registros siguen intactos")
+                showMessage(tr("Exercise unlinked · your history is unchanged", "Ejercicio desvinculado · tus registros siguen intactos"))
             }
         }
     }
@@ -336,14 +348,14 @@ class KovaViewModel(
     fun updateExerciseManualOneRm(exerciseId: Long, oneRmKg: Double?) {
         viewModelScope.launch {
             repository.updateExerciseManualOneRm(exerciseId, oneRmKg)
-            showMessage(if (oneRmKg != null) "1RM real guardada" else "1RM real eliminada")
+            showMessage(if (oneRmKg != null) tr("Actual 1RM saved", "1RM real guardada") else tr("Actual 1RM removed", "1RM real eliminada"))
         }
     }
 
     fun archiveExercise(exerciseId: Long) {
         viewModelScope.launch {
             repository.archiveExercise(exerciseId)
-            showMessage("Ejercicio eliminado de la rutina")
+            showMessage(tr("Exercise removed from routine", "Ejercicio eliminado de la rutina"))
         }
     }
 
@@ -353,7 +365,7 @@ class KovaViewModel(
         viewModelScope.launch {
             runCatching { repository.startOrResumeWorkout(routineDayId) }
                 .onSuccess { id -> onStarted(id) }
-                .onFailure { showMessage("No se pudo iniciar la rutina") }
+                .onFailure { showMessage(tr("Could not start this workout", "No se pudo iniciar la rutina")) }
         }
     }
 
@@ -374,7 +386,7 @@ class KovaViewModel(
         if (lastSets.isEmpty()) return
         viewModelScope.launch {
             repository.copyPreviousSetsToSession(sessionId, exercise, lastSets)
-            showMessage("Copiadas ${lastSets.size} series de la última vez")
+            showMessage(tr("Sets copied from last workout · ${lastSets.size}", "Copiadas ${lastSets.size} series de la última vez"))
         }
     }
 
@@ -418,7 +430,7 @@ class KovaViewModel(
                         ProgressAnalyticsEngine.isSetNewPr(set.weightKg, set.reps, set.isBodyweightSnapshot, otherSetsIncludingToday)
                     ) {
                         _livePrExerciseIds.value = _livePrExerciseIds.value + set.exerciseId
-                        showMessage("¡Nuevo récord personal en ${set.exerciseNameSnapshot}!")
+                        showMessage(tr("New personal record for ${set.exerciseNameSnapshot}!", "¡Nuevo récord personal en ${set.exerciseNameSnapshot}!"))
                     }
                 }
             }
@@ -452,7 +464,7 @@ class KovaViewModel(
             restTimerManager.dismiss()
             repository.discardActiveSession(activeId)
             _livePrExerciseIds.value = emptySet()
-            showMessage("Entrenamiento descartado")
+            showMessage(tr("Workout discarded", "Entrenamiento descartado"))
             onDiscarded()
         }
     }
@@ -460,7 +472,7 @@ class KovaViewModel(
     fun deleteFinishedSession(sessionId: Long) {
         viewModelScope.launch {
             repository.deleteFinishedSession(sessionId)
-            showMessage("Sesión eliminada del historial")
+            showMessage(tr("Workout removed from history", "Sesión eliminada del historial"))
         }
     }
 
@@ -468,15 +480,34 @@ class KovaViewModel(
 
     suspend fun exportBackupJson(): String = repository.exportBackupJson()
 
+    suspend fun markBackupExported() = repository.markBackupExported()
+
+    private val _pendingRestore = MutableStateFlow<KovaBackupSnapshot?>(null)
+    val pendingRestore = _pendingRestore.asStateFlow()
+
     fun importBackupJson(json: String) {
         viewModelScope.launch {
-            val result = repository.importBackupJson(json)
+            val result = withContext(Dispatchers.Default) {
+                KovaBackupCodec.decode(json).mapCatching { it.apply { KovaBackupCodec.validateForRestore(this) } }
+            }
+            result.onSuccess { _pendingRestore.value = it }
+                .onFailure { showMessage(tr("Import failed: ${it.message ?: "invalid file"}", "No se pudo importar: ${it.message ?: "archivo inválido"}")) }
+        }
+    }
+
+    fun cancelRestore() { _pendingRestore.value = null }
+
+    fun confirmRestore() {
+        val snapshot = _pendingRestore.value ?: return
+        _pendingRestore.value = null
+        viewModelScope.launch {
+            val result = repository.restoreBackup(snapshot)
             if (result.isSuccess) {
                 restTimerManager.dismiss()
                 _livePrExerciseIds.value = emptySet()
-                showMessage("Copia de seguridad restaurada correctamente")
+                showMessage(tr("Backup restored", "Copia de seguridad restaurada correctamente"))
             } else {
-                showMessage("No se pudo importar: ${result.exceptionOrNull()?.message ?: "archivo inválido"}")
+                showMessage(tr("Import failed: ${result.exceptionOrNull()?.message ?: "invalid file"}", "No se pudo importar: ${result.exceptionOrNull()?.message ?: "archivo inválido"}"))
             }
         }
     }
@@ -486,7 +517,7 @@ class KovaViewModel(
             val snapshot = repository.buildBackupSnapshot()
             val res = cloudSyncProvider.uploadSnapshot(snapshot)
             val msg = res.exceptionOrNull()?.message
-                ?: "Copia sincronizada con Google Drive"
+                ?: tr("Backup synced to Google Drive", "Copia sincronizada con Google Drive")
             showMessage(msg)
         }
     }
@@ -495,7 +526,7 @@ class KovaViewModel(
         viewModelScope.launch {
             restTimerManager.dismiss()
             repository.clearAllWorkoutAndRoutineData()
-            showMessage("Todos los entrenamientos y rutinas borrados")
+            showMessage(tr("All workouts and routines deleted", "Todos los entrenamientos y rutinas borrados"))
         }
     }
 

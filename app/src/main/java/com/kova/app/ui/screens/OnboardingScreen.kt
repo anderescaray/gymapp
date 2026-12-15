@@ -1,5 +1,6 @@
 package com.kova.app.ui.screens
 
+import com.kova.app.tr
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -121,7 +122,7 @@ fun OnboardingScreen(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Atrás",
+                        contentDescription = tr("Back", "Atrás"),
                         tint = colors.inkPrimary,
                         modifier = Modifier.size(19.dp)
                     )
@@ -197,7 +198,7 @@ fun OnboardingScreen(
         ) {
             when (step) {
                 0 -> KovaPrimaryButton(
-                    text = "Continuar",
+                    text = tr("Continue", "Continuar"),
                     icon = Icons.AutoMirrored.Rounded.ArrowForward,
                     onClick = { step = 1 },
                     modifier = Modifier.fillMaxWidth()
@@ -205,7 +206,7 @@ fun OnboardingScreen(
                 1 -> {
                     val canContinue = routines.isNotEmpty()
                     KovaPrimaryButton(
-                        text = if (canContinue) "Configurar ejercicios" else "Añade al menos un día",
+                        text = if (canContinue) tr("Set up exercises", "Configurar ejercicios") else tr("Add at least one day", "Añade al menos un día"),
                         icon = Icons.AutoMirrored.Rounded.ArrowForward,
                         enabled = canContinue,
                         onClick = { step = 2 },
@@ -213,13 +214,13 @@ fun OnboardingScreen(
                     )
                 }
                 2 -> KovaPrimaryButton(
-                    text = "Siguiente paso",
+                    text = tr("Next step", "Siguiente paso"),
                     icon = Icons.AutoMirrored.Rounded.ArrowForward,
                     onClick = { step = 3 },
                     modifier = Modifier.fillMaxWidth()
                 )
                 else -> KovaPrimaryButton(
-                    text = "Empezar a entrenar",
+                    text = tr("Start training", "Empezar a entrenar"),
                     icon = Icons.Rounded.Check,
                     onClick = { onFinishOnboarding(weeklyGoal) },
                     modifier = Modifier.fillMaxWidth()
@@ -237,7 +238,7 @@ private fun OnboardingWeeklyGoalStep(
 ) {
     val colors = KovaTheme.colors
     val haptics = LocalHapticFeedback.current
-    val weekLabels = listOf("L", "M", "X", "J", "V", "S", "D")
+    val weekLabels = tr("MTWTFSS", "LMXJVSD").map { it.toString() }
     val sampleDays = remember(weeklyGoal) {
         when (weeklyGoal) {
             1 -> setOf(0)
@@ -270,7 +271,7 @@ private fun OnboardingWeeklyGoalStep(
                     color = colors.accentText
                 )
                 Text(
-                    text = "Entreno y progreso",
+                    text = tr("Workouts and progress", "Entreno y progreso"),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.inkSecondary
                 )
@@ -279,12 +280,12 @@ private fun OnboardingWeeklyGoalStep(
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "¿Cuántos días quieres ir al gym a la semana?",
+                text = tr("How many days a week do you want to train?", "¿Cuántos días quieres ir al gym a la semana?"),
                 style = MaterialTheme.typography.displaySmall,
                 color = colors.inkPrimary
             )
             Text(
-                text = "Tu calendario marcará en verde las semanas en las que llegues al objetivo y en rojo si te quedas por debajo.",
+                text = tr("Your calendar shows weeks in green when you hit your goal and red when you fall short.", "Tu calendario marcará en verde las semanas en las que llegues al objetivo y en rojo si te quedas por debajo."),
                 style = MaterialTheme.typography.bodyLarge,
                 color = colors.inkSecondary
             )
@@ -302,12 +303,12 @@ private fun OnboardingWeeklyGoalStep(
             ) {
                 Column {
                     Text(
-                        text = "$weeklyGoal ${if (weeklyGoal == 1) "día" else "días"}",
+                        text = if (weeklyGoal == 1) tr("1 day", "1 día") else tr("$weeklyGoal days", "$weeklyGoal días"),
                         style = MaterialTheme.typography.displayLarge.tabular(),
                         color = colors.inkPrimary
                     )
                     Text(
-                        text = "Objetivo semanal",
+                        text = tr("Weekly goal", "Objetivo semanal"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.inkSecondary
                     )
@@ -369,7 +370,7 @@ private fun OnboardingWeeklyGoalStep(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Así se verá una semana cumplida",
+                            text = tr("A week on target looks like this", "Así se verá una semana cumplida"),
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.success
                         )
@@ -417,7 +418,7 @@ private fun OnboardingRoutineDaysStep(
     val colors = KovaTheme.colors
     var customName by remember { mutableStateOf("") }
     var pendingAdds by remember { mutableStateOf(emptySet<String>()) }
-    val suggestions = listOf("Push", "Pull", "Leg", "Torso", "Pierna", "Full Body")
+    val suggestions = listOf("Push", "Pull", "Leg", tr("Upper body", "Torso"), tr("Lower body", "Pierna"), "Full Body")
     val existingNames = routines.map { it.routine.name.lowercase() }.toSet()
     val usedColors = routines.map { it.routine.colorHex.lowercase() }.toSet()
 
@@ -439,12 +440,12 @@ private fun OnboardingRoutineDaysStep(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "Crea tus días de rutina",
+                text = tr("Set up your training days", "Crea tus días de rutina"),
                 style = MaterialTheme.typography.displaySmall,
                 color = colors.inkPrimary
             )
             Text(
-                text = "Añade los bloques que entrenas (por ejemplo Push, Pull y Leg). Luego rotarás entre ellos con total libertad.",
+                text = tr("Add routines like Push, Pull and Legs. You can switch between them whenever you like.", "Añade los bloques que entrenas (por ejemplo Push, Pull y Leg). Luego rotarás entre ellos con total libertad."),
                 style = MaterialTheme.typography.bodyLarge,
                 color = colors.inkSecondary
             )
@@ -453,7 +454,7 @@ private fun OnboardingRoutineDaysStep(
         // Quick tap chips
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "AÑADIR RÁPIDO",
+                text = tr("QUICK ADD", "AÑADIR RÁPIDO"),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.inkSecondary
             )
@@ -506,7 +507,7 @@ private fun OnboardingRoutineDaysStep(
             OutlinedTextField(
                 value = customName,
                 onValueChange = { customName = it },
-                placeholder = { Text("O escribe tu propio día...") },
+                placeholder = { Text(tr("Or name your own training day…", "O escribe tu propio día...")) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 shape = RoundedCornerShape(16.dp),
@@ -532,7 +533,7 @@ private fun OnboardingRoutineDaysStep(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
-                        contentDescription = "Añadir día",
+                        contentDescription = tr("Add day", "Añadir día"),
                         tint = if (customName.trim().isNotEmpty()) colors.onAccent else colors.inkTertiary
                     )
                 }
@@ -543,7 +544,7 @@ private fun OnboardingRoutineDaysStep(
         if (routines.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "TUS DÍAS (${routines.size})",
+                    text = tr("YOUR DAYS (${routines.size})", "TUS DÍAS (${routines.size})"),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.inkSecondary
                 )
@@ -571,7 +572,7 @@ private fun OnboardingRoutineDaysStep(
                                         color = colors.inkPrimary
                                     )
                                     Text(
-                                        text = "Objetivo: ${item.routine.targetExerciseCount} ejercicios",
+                                        text = tr("Exercise goal · ${item.routine.targetExerciseCount}", "Objetivo: ${item.routine.targetExerciseCount} ejercicios"),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.inkSecondary
                                     )
@@ -587,7 +588,7 @@ private fun OnboardingRoutineDaysStep(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Quitar",
+                                    contentDescription = tr("Remove", "Quitar"),
                                     tint = colors.inkSecondary,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -630,12 +631,12 @@ private fun OnboardingExercisesStep(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                text = "Ejercicios y objetivo diario",
+                text = tr("Exercises and daily goal", "Ejercicios y objetivo diario"),
                 style = MaterialTheme.typography.displaySmall,
                 color = colors.inkPrimary
             )
             Text(
-                text = "Dentro de cada día marca los ejercicios obligatorios (siempre) y los opcionales (eliges para llegar al objetivo). Puedes ampliarlo después cuando quieras.",
+                text = tr("Choose the required exercises for each day, then add optional ones to help you reach your goal. You can add more later.", "Dentro de cada día marca los ejercicios obligatorios (siempre) y los opcionales (eliges para llegar al objetivo). Puedes ampliarlo después cuando quieras."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.inkSecondary
             )
@@ -696,16 +697,16 @@ private fun OnboardingExercisesStep(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Objetivo para ${current.routine.name}",
+                            text = tr("Goal for ${current.routine.name}", "Objetivo para ${current.routine.name}"),
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.inkPrimary
                         )
                         val ruleSummary = when {
-                            current.activeExercises.isEmpty() -> "Añade tus ejercicios abajo"
+                            current.activeExercises.isEmpty() -> tr("Add your exercises below", "Añade tus ejercicios abajo")
                             current.activeExercises.size < target ->
-                                "Tienes ${current.activeExercises.size} ejercicios (añade ${target - current.activeExercises.size} más o baja el objetivo)"
-                            optionalNeeded == 0 -> "$mandatoryCount obligatorios para cerrar el día"
-                            else -> "$mandatoryCount oblig. + elige $optionalNeeded de $optionalCount opc."
+                                tr("Exercises added · ${current.activeExercises.size}. Add ${target - current.activeExercises.size} more or lower your goal.", "Tienes ${current.activeExercises.size} ejercicios (añade ${target - current.activeExercises.size} más o baja el objetivo)")
+                            optionalNeeded == 0 -> tr("$mandatoryCount required to finish the day", "$mandatoryCount obligatorios para cerrar el día")
+                            else -> tr("$mandatoryCount required + choose $optionalNeeded of $optionalCount optional", "$mandatoryCount oblig. + elige $optionalNeeded de $optionalCount opc.")
                         }
                         Text(
                             text = ruleSummary,
@@ -727,7 +728,7 @@ private fun OnboardingExercisesStep(
                 OutlinedTextField(
                     value = exerciseName,
                     onValueChange = { exerciseName = it },
-                    placeholder = { Text("Ej. Press banca, Dominadas...") },
+                    placeholder = { Text(tr("E.g. bench press, pull-ups…", "Ej. Press banca, Dominadas...")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     shape = RoundedCornerShape(14.dp),
@@ -741,12 +742,12 @@ private fun OnboardingExercisesStep(
                 KovaSegmentedControl(
                     options = listOf(true, false),
                     selectedOption = isMandatory,
-                    labelProvider = { if (it) "Obligatorio" else "Opcional" },
+                    labelProvider = { if (it) tr("Required", "Obligatorio") else tr("Optional", "Opcional") },
                     onSelect = { isMandatory = it }
                 )
                 Spacer(Modifier.height(10.dp))
                 KovaPrimaryButton(
-                    text = "Añadir",
+                    text = tr("Add", "Añadir"),
                     icon = Icons.Rounded.Add,
                     enabled = exerciseName.trim().isNotEmpty(),
                     onClick = {
@@ -783,7 +784,7 @@ private fun OnboardingExercisesStep(
                                     Spacer(Modifier.height(4.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         KovaStatusPill(
-                                            text = if (ex.isMandatory) "Obligatorio" else "Opcional",
+                                            text = if (ex.isMandatory) tr("Required", "Obligatorio") else tr("Optional", "Opcional"),
                                             containerColor = if (ex.isMandatory) colors.accentSoft else colors.surfaceTonal,
                                             contentColor = if (ex.isMandatory) colors.accentText else colors.inkSecondary
                                         )
@@ -799,7 +800,7 @@ private fun OnboardingExercisesStep(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Quitar ejercicio",
+                                        contentDescription = tr("Remove exercise", "Quitar ejercicio"),
                                         tint = colors.inkSecondary,
                                         modifier = Modifier.size(15.dp)
                                     )
@@ -830,18 +831,18 @@ private fun OnboardingReadyStep(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             KovaStatusPill(
-                text = "Todo listo · $weeklyGoal días/semana · ${routines.size} rutinas",
+                text = tr("All set · Weekly goal $weeklyGoal · Routines ${routines.size}", "Todo listo · $weeklyGoal días/semana · ${routines.size} rutinas"),
                 containerColor = colors.successSoft,
                 contentColor = colors.success,
                 borderColor = colors.successBorder
             )
             Text(
-                text = "Tus pesos se apuntan entrenando",
+                text = tr("Log weights as you train", "Tus pesos se apuntan entrenando"),
                 style = MaterialTheme.typography.displaySmall,
                 color = colors.inkPrimary
             )
             Text(
-                text = "No tienes que meter tus marcas ahora. Empieza tu primera sesión en el gimnasio y Kova construirá tus gráficas automáticamente.",
+                text = tr("No need to enter your personal bests now. Start your first workout and Kova will build your charts automatically.", "No tienes que meter tus marcas ahora. Empieza tu primera sesión en el gimnasio y Kova construirá tus gráficas automáticamente."),
                 style = MaterialTheme.typography.bodyLarge,
                 color = colors.inkSecondary
             )
@@ -849,18 +850,18 @@ private fun OnboardingReadyStep(
 
         OnboardingGuideRow(
             icon = Icons.Rounded.FitnessCenter,
-            title = "Series en un toque",
-            subtitle = "Apunta kilos y repeticiones sobre la marcha. A partir de la segunda sesión verás tu «Última vez» como referencia."
+            title = tr("Log sets with a tap", "Series en un toque"),
+            subtitle = tr("Record weight and reps as you go. From your second workout, you’ll see your previous sets for reference.", "Apunta kilos y repeticiones sobre la marcha. A partir de la segunda sesión verás tu «Última vez» como referencia.")
         )
         OnboardingGuideRow(
             icon = Icons.Rounded.Timer,
-            title = "Descanso flotante con vibración",
-            subtitle = "Al marcar una serie, la cuenta atrás sigue visible sobre otras apps y vibra al terminar."
+            title = tr("Floating rest timer with vibration", "Descanso flotante con vibración"),
+            subtitle = tr("When you finish a set, the timer can stay visible over other apps and vibrate when your rest ends.", "Al marcar una serie, la cuenta atrás sigue visible sobre otras apps y vibra al terminar.")
         )
         OnboardingGuideRow(
             icon = Icons.Rounded.AutoGraph,
-            title = "Progreso, PR y estancamiento",
-            subtitle = "Dentro de cada ejercicio verás tu curva de 1RM, peso máximo, volumen y si llevas varias sesiones estancado."
+            title = tr("Progress, records and plateaus", "Progreso, PR y estancamiento"),
+            subtitle = tr("Open an exercise to see your 1RM trend, heaviest lift, volume and any recent plateaus.", "Dentro de cada ejercicio verás tu curva de 1RM, peso máximo, volumen y si llevas varias sesiones estancado.")
         )
     }
 }

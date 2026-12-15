@@ -1,5 +1,7 @@
 package com.kova.app.domain.logic
 
+import com.kova.app.tr
+import com.kova.app.appLocale
 import com.kova.app.domain.model.WeightUnit
 import java.util.Locale
 import kotlin.math.abs
@@ -52,9 +54,9 @@ object WeightFormatter {
         val display = kgToDisplay(kg, unit)
         return if (isBodyweight) {
             if (display <= 0.01) {
-                "PC"
+                tr("BW", "PC")
             } else {
-                "PC +${formatNumber(display)} ${unit.label}"
+                tr("BW +${formatNumber(display)} ${unit.label}", "PC +${formatNumber(display)} ${unit.label}")
             }
         } else {
             "${formatNumber(display)} ${unit.label}"
@@ -64,7 +66,7 @@ object WeightFormatter {
     fun formatCompactWeight(kg: Double, unit: WeightUnit, isBodyweight: Boolean = false): String {
         val display = kgToDisplay(kg, unit)
         return if (isBodyweight) {
-            if (display <= 0.01) "PC" else "+${formatNumber(display)}"
+            if (display <= 0.01) tr("BW", "PC") else "+${formatNumber(display)}"
         } else {
             formatNumber(display)
         }
@@ -73,7 +75,7 @@ object WeightFormatter {
     fun formatVolume(volumeKg: Double, unit: WeightUnit): String {
         val display = kgToDisplay(volumeKg, unit)
         val rounded = display.roundToInt()
-        val formatted = String.format(Locale.forLanguageTag("es-ES"), "%,d", rounded)
+        val formatted = String.format(appLocale, "%,d", rounded)
         return "$formatted ${unit.label}"
     }
 

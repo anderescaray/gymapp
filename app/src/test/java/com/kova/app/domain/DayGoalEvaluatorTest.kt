@@ -58,7 +58,7 @@ class DayGoalEvaluatorTest {
         assertEquals(0, status.optionalRemaining)
         assertEquals(5, status.totalCompleted)
         assertTrue(status.progressFraction < 1.0f)
-        assertTrue(status.statusHeadline.contains("1 obligatorio"))
+        assertTrue(status.statusHeadline.contains("1 required"))
     }
 
     @Test
@@ -70,7 +70,7 @@ class DayGoalEvaluatorTest {
         assertEquals(0, status.mandatoryRemaining)
         assertEquals(1, status.optionalRemaining)
         assertEquals(0.8f, status.progressFraction, 0.001f)
-        assertTrue(status.statusHeadline.contains("1 opcional"))
+        assertTrue(status.statusHeadline.contains("optional"))
     }
 
     @Test

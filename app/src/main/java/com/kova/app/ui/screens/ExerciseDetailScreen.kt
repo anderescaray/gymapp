@@ -1,5 +1,7 @@
 package com.kova.app.ui.screens
 
+import com.kova.app.tr
+import com.kova.app.appLocale
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -83,10 +85,9 @@ import com.kova.app.ui.theme.KovaTheme
 import com.kova.app.ui.theme.tabular
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
-private val historyRowDateFormatter = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.forLanguageTag("es-ES"))
-private val manualRmDateFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("es-ES"))
+private val historyRowDateFormatter get() = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", appLocale)
+private val manualRmDateFormatter get() = DateTimeFormatter.ofPattern("d MMM yyyy", appLocale)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -112,16 +113,17 @@ fun ExerciseDetailScreen(
                 .background(colors.canvas),
             contentAlignment = Alignment.Center
         ) {
-            KovaSecondaryButton(text = "Volver", onClick = onBack)
+            KovaSecondaryButton(text = tr("Back", "Volver"), onClick = onBack)
         }
         return
     }
 
-    var selectedMetric by remember {
+    var selectedMetric by remember(exercise.id, analytics.isPureBodyweightSeries, analytics.isBodyweightExercise) {
         mutableStateOf(
-            if (analytics.isPureBodyweightSeries) ChartMetric.BEST_REPS else ChartMetric.ESTIMATED_1RM
+            if (analytics.isBodyweightExercise || analytics.isPureBodyweightSeries) ChartMetric.BEST_REPS else ChartMetric.ESTIMATED_1RM
         )
     }
+    var window by remember(exercise.id) { mutableStateOf(0) }
     var showEditExerciseSheet by remember { mutableStateOf(false) }
     var showManualOneRmSheet by remember { mutableStateOf(false) }
     var showLinkPickerSheet by remember { mutableStateOf(false) }
@@ -161,7 +163,7 @@ fun ExerciseDetailScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Volver",
+                            contentDescription = tr("Back", "Volver"),
                             tint = colors.inkPrimary,
                             modifier = Modifier.size(20.dp)
                         )
@@ -196,7 +198,7 @@ fun ExerciseDetailScreen(
                                 )
                             }
                             KovaStatusPill(
-                                text = if (exercise.isMandatory) "Obligatorio" else "Opcional",
+                                text = if (exercise.isMandatory) tr("Required", "Obligatorio") else tr("Optional", "Opcional"),
                                 containerColor = if (exercise.isMandatory) colors.accentSoft else colors.surfaceTonal,
                                 contentColor = if (exercise.isMandatory) colors.accentText else colors.inkSecondary
                             )
@@ -220,7 +222,7 @@ fun ExerciseDetailScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Link,
-                                contentDescription = "Unir ejercicio con otra rutina",
+                                contentDescription = tr("Link exercise to another routine", "Unir ejercicio con otra rutina"),
                                 tint = if (isLinkedAcrossRoutines) colors.accentText else colors.inkSecondary,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -236,11 +238,56 @@ fun ExerciseDetailScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Edit,
-                            contentDescription = "Editar ejercicio",
+                            contentDescription = tr("Edit exercise", "Editar ejercicio"),
                             tint = colors.inkSecondary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
+                }
+            }
+        }
+
+        // Interactive Progress Chart Card
+        item {
+            KovaCard(contentPadding = PaddingValues(18.dp)) {
+                val limit = if (analytics.points.size > 6) window else 0
+                val visible = remember(analytics.points, limit) {
+                    if (limit == 0) analytics.points else analytics.points.takeLast(limit)
+                }
+                val offset = analytics.points.size - visible.size
+                val metrics = when {
+                    analytics.isPureBodyweightSeries -> listOf(ChartMetric.BEST_REPS, ChartMetric.TOTAL_VOLUME)
+                    analytics.isBodyweightExercise -> ChartMetric.entries.filterNot { it == ChartMetric.ESTIMATED_1RM }
+                    else -> ChartMetric.entries
+                }
+                KovaSegmentedControl(
+                    options = metrics,
+                    selectedOption = selectedMetric,
+                    labelProvider = {
+                        if (analytics.isPureBodyweightSeries) {
+                            if (it == ChartMetric.BEST_REPS) tr("Best set", "Mejor serie") else tr("Total reps", "Reps totales")
+                        } else it.shortLabel
+                    },
+                    onSelect = { selectedMetric = it }
+                )
+                Spacer(Modifier.height(16.dp))
+                InteractiveProgressChart(
+                    points = visible,
+                    metric = selectedMetric,
+                    prIndex = analytics.prPointIndexByMetric[selectedMetric]?.minus(offset)?.takeIf { it >= 0 },
+                    unit = unit,
+                    isBodyweightExercise = analytics.isBodyweightExercise,
+                    isPureBodyweightSeries = analytics.isPureBodyweightSeries,
+                    showRoutineTag = isLinkedAcrossRoutines
+                )
+                if (analytics.points.size > 6) {
+                    Spacer(Modifier.height(12.dp))
+                    KovaSegmentedControl(
+                        options = if (analytics.points.size > 12) listOf(6, 12, 0) else listOf(6, 0),
+                        selectedOption = if (window >= analytics.points.size) 0 else window,
+                        labelProvider = { if (it == 0) tr("All", "Todas") else tr("Last $it", "Últimas $it") },
+                        onSelect = { window = it }
+                    )
                 }
             }
         }
@@ -305,28 +352,6 @@ fun ExerciseDetailScreen(
             )
         }
 
-        // Interactive Progress Chart Card
-        item {
-            KovaCard(contentPadding = PaddingValues(18.dp)) {
-                KovaSegmentedControl(
-                    options = ChartMetric.entries,
-                    selectedOption = selectedMetric,
-                    labelProvider = { it.shortLabel },
-                    onSelect = { selectedMetric = it }
-                )
-                Spacer(Modifier.height(16.dp))
-                InteractiveProgressChart(
-                    points = analytics.points,
-                    metric = selectedMetric,
-                    prIndex = analytics.prPointIndexByMetric[selectedMetric],
-                    unit = unit,
-                    isBodyweightExercise = analytics.isBodyweightExercise,
-                    isPureBodyweightSeries = analytics.isPureBodyweightSeries,
-                    showRoutineTag = isLinkedAcrossRoutines
-                )
-            }
-        }
-
         // All-Time Records Grid
         if (analytics.points.isNotEmpty()) {
             item {
@@ -335,7 +360,7 @@ fun ExerciseDetailScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     RecordTile(
-                        label = if (analytics.isPureBodyweightSeries) "Mejor serie" else "1RM estimado",
+                        label = if (analytics.isPureBodyweightSeries) tr("Best set", "Mejor serie") else tr("Estimated 1RM", "1RM estimado"),
                         value = if (analytics.isPureBodyweightSeries) {
                             "${analytics.allTimeBestReps} reps"
                         } else {
@@ -344,12 +369,12 @@ fun ExerciseDetailScreen(
                         modifier = Modifier.weight(1f)
                     )
                     RecordTile(
-                        label = "Peso máx.",
+                        label = tr("Max weight", "Peso máx."),
                         value = WeightFormatter.formatWeight(analytics.allTimeMaxWeightKg, unit, false),
                         modifier = Modifier.weight(1f)
                     )
                     RecordTile(
-                        label = "Sesiones",
+                        label = tr("Sessions", "Sesiones"),
                         value = "${analytics.points.size}",
                         modifier = Modifier.weight(0.78f)
                     )
@@ -374,7 +399,7 @@ fun ExerciseDetailScreen(
         // Historical Sessions Timeline
         if (reversedHistory.isNotEmpty()) {
             item {
-                KovaSectionHeader(title = "Historial de sesiones (${reversedHistory.size})")
+                KovaSectionHeader(title = tr("Session history (${reversedHistory.size})", "Historial de sesiones (${reversedHistory.size})"))
             }
             val prIdxOnPrimary = analytics.prPointIndexByMetric[ChartMetric.ESTIMATED_1RM]
             itemsIndexed(reversedHistory, key = { _, pt -> pt.sessionId }) { revIdx, point ->
@@ -437,7 +462,7 @@ fun ExerciseDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Serie ${s.setIndex}",
+                                    text = tr("Set ${s.setIndex}", "Serie ${s.setIndex}"),
                                     style = MaterialTheme.typography.bodySmall.tabular(),
                                     color = colors.inkTertiary
                                 )
@@ -494,10 +519,10 @@ fun ExerciseDetailScreen(
         AlertDialog(
             onDismissRequest = { showUnlinkConfirm = false },
             containerColor = colors.surface,
-            title = { Text("¿Desvincular este ejercicio?", color = colors.inkPrimary) },
+            title = { Text(tr("Unlink this exercise?", "¿Desvincular este ejercicio?"), color = colors.inkPrimary) },
             text = {
                 Text(
-                    "Cada rutina volverá a mostrar su propia gráfica por separado. Ninguno de tus pesos ni sesiones pasadas se borrará.",
+                    tr("Each routine will have its own chart again. All your weights and past sessions will be preserved.", "Cada rutina volverá a mostrar su propia gráfica por separado. Ninguno de tus pesos ni sesiones pasadas se borrará."),
                     color = colors.inkSecondary
                 )
             },
@@ -506,12 +531,12 @@ fun ExerciseDetailScreen(
                     showUnlinkConfirm = false
                     onUnlinkExercise(exercise.id)
                 }) {
-                    Text("Desvincular", color = colors.danger, fontWeight = FontWeight.SemiBold)
+                    Text(tr("Unlink", "Desvincular"), color = colors.danger, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showUnlinkConfirm = false }) {
-                    Text("Cancelar", color = colors.inkSecondary)
+                    Text(tr("Cancel", "Cancelar"), color = colors.inkSecondary)
                 }
             }
         )
@@ -583,13 +608,13 @@ private fun RealOneRmCard(
                     }
                     Column {
                         Text(
-                            text = "1RM real",
+                            text = tr("Tested 1RM", "1RM real"),
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.inkPrimary
                         )
                         val estText = estimatedOneRmKg?.let {
-                            "Estimada actual: ${WeightFormatter.formatNumber(WeightFormatter.kgToDisplay(it, unit))} ${unit.label}"
-                        } ?: "Anota tu marca máxima real"
+                            tr("Best estimate: ${WeightFormatter.formatNumber(WeightFormatter.kgToDisplay(it, unit))} ${unit.label}", "Mejor estimación: ${WeightFormatter.formatNumber(WeightFormatter.kgToDisplay(it, unit))} ${unit.label}")
+                        } ?: tr("Log your one-rep max", "Anota tu marca máxima real")
                         Text(
                             text = estText,
                             style = MaterialTheme.typography.bodySmall.tabular(),
@@ -598,7 +623,7 @@ private fun RealOneRmCard(
                     }
                 }
                 KovaStatusPill(
-                    text = "+ Anotar",
+                    text = tr("+ Log", "+ Anotar"),
                     containerColor = colors.accentSoft,
                     contentColor = colors.accentText
                 )
@@ -632,8 +657,7 @@ private fun RealOneRmCard(
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = colors.surface,
-        border = BorderStroke(2.dp, highlight.copy(alpha = if (colors.isDark) 0.92f else 0.75f)),
-        shadowElevation = if (colors.isDark) 10.dp else 4.dp,
+        border = BorderStroke(1.dp, highlight.copy(alpha = 0.35f)),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
@@ -667,7 +691,7 @@ private fun RealOneRmCard(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "1RM REAL",
+                            text = tr("TESTED 1RM", "1RM REAL"),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.8.sp
@@ -683,12 +707,12 @@ private fun RealOneRmCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Editar 1RM real",
+                        contentDescription = tr("Edit tested 1RM", "Editar 1RM real"),
                         tint = highlight,
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = "Editar",
+                        text = tr("Edit", "Editar"),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = highlight
                     )
@@ -724,7 +748,7 @@ private fun RealOneRmCard(
                 Column(horizontalAlignment = Alignment.End) {
                     if (estimatedOneRmKg != null) {
                         Text(
-                            text = "Estimada: ${WeightFormatter.formatNumber(WeightFormatter.kgToDisplay(estimatedOneRmKg, unit))} ${unit.label}",
+                            text = tr("Estimated: ${WeightFormatter.formatNumber(WeightFormatter.kgToDisplay(estimatedOneRmKg, unit))} ${unit.label}", "Estimada: ${WeightFormatter.formatNumber(WeightFormatter.kgToDisplay(estimatedOneRmKg, unit))} ${unit.label}"),
                             style = MaterialTheme.typography.labelMedium.tabular(),
                             color = colors.inkSecondary
                         )
@@ -778,7 +802,7 @@ private fun ManualOneRmEditorSheet(
                 .padding(bottom = 24.dp)
         ) {
             Text(
-                text = "1RM real · $exerciseName",
+                text = tr("Tested 1RM · $exerciseName", "1RM real · $exerciseName"),
                 style = MaterialTheme.typography.headlineSmall,
                 color = colors.inkPrimary
             )
@@ -795,8 +819,8 @@ private fun ManualOneRmEditorSheet(
                         }
                     }
                 },
-                label = { Text("Peso (${unit.label})") },
-                placeholder = { Text("Ej. $placeholderDisplay") },
+                label = { Text(tr("Weight (${unit.label})", "Peso (${unit.label})")) },
+                placeholder = { Text(tr("e.g. $placeholderDisplay", "Ej. $placeholderDisplay")) },
                 suffix = { Text(unit.label, color = colors.inkSecondary) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -812,7 +836,7 @@ private fun ManualOneRmEditorSheet(
             Spacer(Modifier.height(22.dp))
 
             KovaPrimaryButton(
-                text = "Guardar 1RM real",
+                text = tr("Save tested 1RM", "Guardar 1RM real"),
                 icon = Icons.Rounded.Add,
                 enabled = canSave,
                 onClick = {
@@ -830,7 +854,7 @@ private fun ManualOneRmEditorSheet(
                 ) {
                     TextButton(onClick = onClear) {
                         Text(
-                            text = "Quitar 1RM real",
+                            text = tr("Remove tested 1RM", "Quitar 1RM real"),
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.danger
                         )
@@ -931,19 +955,19 @@ private fun UnifiedExerciseLinkCard(
                     }
                     Column {
                         Text(
-                            text = "Unir con otro día",
+                            text = tr("Link to another day", "Unir con otro día"),
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.inkPrimary
                         )
                         Text(
-                            text = "Comparte gráfica y pesos si lo haces en otra rutina",
+                            text = tr("Share the chart and weights across routines", "Comparte gráfica y pesos si lo haces en otra rutina"),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.inkSecondary
                         )
                     }
                 }
                 KovaStatusPill(
-                    text = "+ Unir",
+                    text = tr("+ Link", "+ Unir"),
                     containerColor = colors.accentSoft,
                     contentColor = colors.accentText
                 )
@@ -969,13 +993,13 @@ private fun UnifiedExerciseLinkCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Gráfica y pesos compartidos",
+                    text = tr("Shared chart and weights", "Gráfica y pesos compartidos"),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.inkPrimary
                 )
             }
             Text(
-                text = "${linkedPeers.size + 1} días",
+                text = tr("${linkedPeers.size + 1} days", "${linkedPeers.size + 1} días"),
                 style = MaterialTheme.typography.labelMedium.tabular(),
                 color = colors.accentText
             )
@@ -984,7 +1008,7 @@ private fun UnifiedExerciseLinkCard(
         Spacer(Modifier.height(6.dp))
 
         Text(
-            text = "Todos los registros, PR y última sesión de estos días se unifican automáticamente.",
+            text = tr("History, personal records and last session data are combined across these days.", "Todos los registros, PR y última sesión de estos días se unifican automáticamente."),
             style = MaterialTheme.typography.bodySmall,
             color = colors.inkSecondary
         )
@@ -1021,14 +1045,14 @@ private fun UnifiedExerciseLinkCard(
         ) {
             if (canLinkMore) {
                 KovaSecondaryButton(
-                    text = "Unir otro",
+                    text = tr("Link another", "Unir otro"),
                     icon = Icons.Rounded.Link,
                     onClick = onAddLink,
                     modifier = Modifier.weight(1f)
                 )
             }
             KovaSecondaryButton(
-                text = "Desvincular",
+                text = tr("Unlink", "Desvincular"),
                 icon = Icons.Rounded.LinkOff,
                 containerColor = colors.dangerSoft,
                 contentColor = colors.danger,

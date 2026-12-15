@@ -1,5 +1,6 @@
 package com.kova.app.domain.sync
 
+import com.kova.app.tr
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,7 +38,7 @@ class GoogleDriveSyncManager : CloudSyncProvider {
         KovaBackupCodec.encode(snapshot)
         return Result.failure(
             IllegalStateException(
-                "Para activar la sincronización con Google Drive añade tu OAuth Client ID de Google Cloud (scope drive.appdata)."
+                tr("Google Drive sync requires a Google Cloud OAuth client ID with the drive.appdata scope.", "Para activar la sincronización con Google Drive añade tu OAuth Client ID de Google Cloud (scope drive.appdata).")
             )
         )
     }
@@ -45,7 +46,7 @@ class GoogleDriveSyncManager : CloudSyncProvider {
     override suspend fun downloadLatestSnapshot(): Result<KovaBackupSnapshot?> {
         return Result.failure(
             IllegalStateException(
-                "Sincronización con Google Drive pendiente de configurar OAuth Client ID."
+                tr("Google Drive sync requires an OAuth client ID.", "Sincronización con Google Drive pendiente de configurar OAuth Client ID.")
             )
         )
     }

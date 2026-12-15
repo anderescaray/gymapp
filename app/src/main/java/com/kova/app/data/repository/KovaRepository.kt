@@ -1,6 +1,10 @@
 package com.kova.app.data.repository
 
+import com.kova.app.tr
 import androidx.room.withTransaction
+import com.kova.app.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.kova.app.data.local.ExerciseEntity
 import com.kova.app.data.local.KovaDatabase
 import com.kova.app.data.local.RoutineDayEntity
@@ -333,18 +337,18 @@ class KovaRepository(
 
     // --- Active Workout Session ---
 
-    suspend fun startOrResumeWorkout(routineDayId: Long): Long {
+    suspend fun startOrResumeWorkout(routineDayId: Long): Long = database.withTransaction {
         val existingActive = sessionDao.getActiveSessionOnce()
         if (existingActive != null) {
-            return existingActive.id
+            return@withTransaction existingActive.id
         }
         val routine = routineDao.getById(routineDayId)
-            ?: throw IllegalArgumentException("Rutina no encontrada ($routineDayId)")
+            ?: throw IllegalArgumentException(tr("Routine not found ($routineDayId)", "Rutina no encontrada ($routineDayId)"))
         val exercises = exerciseDao.getExercisesForRoutineOnce(routineDayId)
         val mandatoryCount = exercises.count { it.isMandatory }
         val effectiveTarget = maxOf(routine.targetExerciseCount, mandatoryCount)
 
-        return sessionDao.insert(
+        sessionDao.insert(
             WorkoutSessionEntity(
                 routineDayId = routine.id,
                 routineDayNameSnapshot = routine.name,
@@ -368,11 +372,11 @@ class KovaRepository(
         weightKg: Double,
         reps: Int,
         isCompleted: Boolean = false
-    ): Long {
+    ): Long = database.withTransaction {
         val existingForExercise = setDao.getSetsForSessionOnce(sessionId)
             .filter { it.exerciseId == exercise.id }
         val nextIndex = (existingForExercise.maxOfOrNull { it.setIndex } ?: 0) + 1
-        return setDao.insert(
+        setDao.insert(
             WorkoutSetEntity(
                 sessionId = sessionId,
                 exerciseId = exercise.id,
@@ -392,8 +396,8 @@ class KovaRepository(
         sessionId: Long,
         exercise: Exercise,
         previousSets: List<WorkoutSet>
-    ) {
-        if (previousSets.isEmpty()) return
+    ) = database.withTransaction {
+        if (previousSets.isEmpty()) return@withTransaction
         val existing = setDao.getSetsForSessionOnce(sessionId)
             .filter { it.exerciseId == exercise.id }
         var nextIndex = (existing.maxOfOrNull { it.setIndex } ?: 0) + 1
@@ -427,7 +431,7 @@ class KovaRepository(
         )
     }
 
-    suspend fun deleteWorkoutSet(setId: Long, sessionId: Long, exerciseId: Long?) {
+    suspend fun deleteWorkoutSet(setId: Long, sessionId: Long, exerciseId: Long?) = database.withTransaction {
         setDao.deleteById(setId)
         if (exerciseId != null) {
             val remaining = setDao.getSetsForSessionOnce(sessionId)
@@ -528,13 +532,14 @@ class KovaRepository(
 
     // --- Backup & Demo Data ---
 
-    suspend fun buildBackupSnapshot(): KovaBackupSnapshot {
+    suspend fun buildBackupSnapshot(): KovaBackupSnapshot = database.withTransaction {
         val prefs = preferencesRepo.getCurrentPreferences()
         val routines = routineDao.getAllRoutinesOnce().map { it.toDomain() }
         val exercises = exerciseDao.getAllExercisesOnce().map { it.toDomain() }
         val sessions = sessionDao.getAllSessionsOnce().map { it.toDomain() }
         val sets = setDao.getAllSetsOnce().map { it.toDomain() }
-        return KovaBackupSnapshot(
+        KovaBackupSnapshot(
+            appVersion = BuildConfig.VERSION_NAME,
             exportedAtEpochMillis = System.currentTimeMillis(),
             preferences = prefs,
             routineDays = routines,
@@ -546,15 +551,19 @@ class KovaRepository(
 
     suspend fun exportBackupJson(): String {
         val snapshot = buildBackupSnapshot()
-        val encoded = KovaBackupCodec.encode(snapshot)
-        preferencesRepo.setLastBackupTimestamp(snapshot.exportedAtEpochMillis)
-        return encoded
+        return withContext(Dispatchers.Default) { KovaBackupCodec.encode(snapshot) }
     }
 
+    suspend fun markBackupExported() = preferencesRepo.setLastBackupTimestamp(System.currentTimeMillis())
+
     suspend fun importBackupJson(json: String): Result<Unit> {
-        val decoded = KovaBackupCodec.decode(json)
-        val snapshot = decoded.getOrElse { return Result.failure(it) }
+        val decoded = withContext(Dispatchers.Default) { KovaBackupCodec.decode(json) }
+        return restoreBackup(decoded.getOrElse { return Result.failure(it) })
+    }
+
+    internal suspend fun restoreBackup(snapshot: KovaBackupSnapshot): Result<Unit> {
         return runCatching {
+            withContext(Dispatchers.Default) { KovaBackupCodec.validateForRestore(snapshot) }
             database.withTransaction {
                 setDao.deleteAll()
                 sessionDao.deleteAll()
@@ -565,8 +574,9 @@ class KovaRepository(
                 exerciseDao.insertAll(snapshot.exercises.map { it.toEntity() })
                 sessionDao.insertAll(snapshot.workoutSessions.map { it.toEntity() })
                 setDao.insertAll(snapshot.workoutSets.map { it.toEntity() })
+                // Roll back Room if writing the preferences fails.
+                preferencesRepo.restorePreferences(snapshot.preferences)
             }
-            preferencesRepo.restorePreferences(snapshot.preferences)
         }
     }
 

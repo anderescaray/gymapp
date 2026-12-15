@@ -1,5 +1,6 @@
 package com.kova.app.domain.sync
 
+import com.kova.app.tr
 import com.kova.app.domain.model.AccentPalette
 import com.kova.app.domain.model.Exercise
 import com.kova.app.domain.model.RoutineDay
@@ -32,14 +33,14 @@ object KovaBackupCodec {
                 snapshot.workoutSets.forEach { put(encodeSet(it)) }
             })
         }
-        return root.toString(2)
+        return root.toString()
     }
 
     fun decode(jsonString: String): Result<KovaBackupSnapshot> = runCatching {
         val root = JSONObject(jsonString)
         val version = root.optInt("schemaVersion", -1)
         require(version in 1..KOVA_BACKUP_SCHEMA_VERSION) {
-            "Versión de copia de seguridad no compatible ($version)."
+            tr("Unsupported backup version ($version).", "Versión de copia de seguridad no compatible ($version).")
         }
 
         val prefs = decodePreferences(root.getJSONObject("preferences"))
@@ -58,6 +59,28 @@ object KovaBackupCodec {
             workoutSessions = sessions,
             workoutSets = sets
         )
+    }
+
+    // Validate before replacing local data. Room REPLACE silently overwrites duplicate IDs.
+    internal fun validateForRestore(snapshot: KovaBackupSnapshot) {
+        fun <T> ids(rows: List<T>, id: (T) -> Long): Set<Long> {
+            val seen = HashSet<Long>()
+            require(rows.all { id(it) > 0 && seen.add(id(it)) }) {
+                tr("The backup contains duplicate or invalid IDs.", "Hay identificadores duplicados o inválidos en la copia.")
+            }
+            return seen
+        }
+        val routines = ids(snapshot.routineDays) { it.id }
+        val exercises = ids(snapshot.exercises) { it.id }
+        val sessions = ids(snapshot.workoutSessions) { it.id }
+        ids(snapshot.workoutSets) { it.id }
+        require(snapshot.exercises.all { it.routineDayId in routines } &&
+            snapshot.workoutSessions.all { it.routineDayId == null || it.routineDayId in routines } &&
+            snapshot.workoutSets.all { it.sessionId in sessions && (it.exerciseId == null || it.exerciseId in exercises) }
+        ) { tr("The backup is missing linked records.", "Faltan registros relacionados en la copia.") }
+        java.time.LocalDate.ofEpochDay(snapshot.preferences.trackingStartEpochDay)
+        snapshot.workoutSessions.forEach { java.time.LocalDate.ofEpochDay(it.dateEpochDay) }
+        snapshot.exercises.forEach { it.manualOneRmDateEpochDay?.let(java.time.LocalDate::ofEpochDay) }
     }
 
     private fun encodePreferences(p: UserPreferences) = JSONObject().apply {

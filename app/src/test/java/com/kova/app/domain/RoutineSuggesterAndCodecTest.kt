@@ -54,8 +54,8 @@ class RoutineSuggesterAndCodecTest {
     fun `weight formatter formats kg, lb, and bodyweight cleanly`() {
         assertEquals("70 kg", WeightFormatter.formatWeight(70.0, WeightUnit.KG, false))
         assertEquals("72.5 kg", WeightFormatter.formatWeight(72.5, WeightUnit.KG, false))
-        assertEquals("PC", WeightFormatter.formatWeight(0.0, WeightUnit.KG, true))
-        assertEquals("PC +10 kg", WeightFormatter.formatWeight(10.0, WeightUnit.KG, true))
+        assertEquals("BW", WeightFormatter.formatWeight(0.0, WeightUnit.KG, true))
+        assertEquals("BW +10 kg", WeightFormatter.formatWeight(10.0, WeightUnit.KG, true))
         assertEquals(72.5, WeightFormatter.stepWeightKg(70.0, +1, WeightUnit.KG), 0.01)
         assertEquals(0.0, WeightFormatter.stepWeightKg(1.0, -1, WeightUnit.KG), 0.01)
     }
@@ -115,6 +115,21 @@ class RoutineSuggesterAndCodecTest {
         assertEquals("Push", restored.routineDays.first().name)
         assertEquals("Agarre ancho", restored.exercises.first().notes)
         assertEquals(75.0, restored.workoutSets.first().weightKg, 0.01)
+        assertEquals(original, restored)
+        KovaBackupCodec.validateForRestore(restored)
+        val active = restored.workoutSessions.single().copy(finishedAtEpochMillis = null)
+        val draft = restored.workoutSets.single().copy(isCompleted = false, completedAtEpochMillis = null)
+        val ongoing = restored.copy(workoutSessions = listOf(active), workoutSets = listOf(draft))
+        assertEquals(ongoing, KovaBackupCodec.decode(KovaBackupCodec.encode(ongoing)).getOrThrow())
+        listOf(
+            ongoing.copy(workoutSets = listOf(draft, draft)),
+            ongoing.copy(workoutSessions = emptyList()),
+            ongoing.copy(exercises = emptyList()),
+            ongoing.copy(routineDays = emptyList()),
+            ongoing.copy(workoutSessions = listOf(active.copy(dateEpochDay = Long.MAX_VALUE)))
+        ).forEach { invalid ->
+            assertTrue(runCatching { KovaBackupCodec.validateForRestore(invalid) }.isFailure)
+        }
     }
 
     @Test

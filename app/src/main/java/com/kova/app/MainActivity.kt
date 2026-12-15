@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -17,6 +18,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,12 +66,14 @@ class MainActivity : ComponentActivity() {
                 withContext(Dispatchers.IO) {
                     contentResolver.openOutputStream(uri)?.use { stream ->
                         stream.write(json.toByteArray(Charsets.UTF_8))
-                    } ?: error("No se pudo abrir el archivo destino")
+                    } ?: error(tr("Could not open the destination file", "No se pudo abrir el archivo destino"))
                 }
+                viewModel.markBackupExported()
             }.onSuccess {
-                viewModel.showMessage("Copia de seguridad exportada correctamente")
+                viewModel.showMessage(tr("Backup exported", "Copia de seguridad exportada correctamente"))
             }.onFailure { err ->
-                viewModel.showMessage("Error al exportar: ${err.message ?: "desconocido"}")
+                val detail = err.message ?: tr("Unknown error", "Error desconocido")
+                viewModel.showMessage(tr("Export failed", "Error al exportar") + ": $detail")
             }
         }
     }
@@ -80,14 +86,21 @@ class MainActivity : ComponentActivity() {
             runCatching {
                 withContext(Dispatchers.IO) {
                     contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                        ?: error("No se pudo leer el archivo")
+                        ?: error(tr("Could not read the file", "No se pudo leer el archivo"))
                 }
             }.onSuccess { json ->
                 viewModel.importBackupJson(json)
             }.onFailure { err ->
-                viewModel.showMessage("Error al leer copia: ${err.message ?: "desconocido"}")
+                val detail = err.message ?: tr("Unknown error", "Error desconocido")
+                viewModel.showMessage(tr("Could not read the backup", "Error al leer la copia") + ": $detail")
             }
         }
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        // Keep Android and Material resources aligned with the selected language.
+        val localized = Configuration().apply { setLocale(appLocale) }
+        super.attachBaseContext(newBase.createConfigurationContext(localized))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -131,6 +144,31 @@ class MainActivity : ComponentActivity() {
                 themeMode = prefs.themeMode,
                 accentPalette = prefs.accentPalette
             ) {
+                val pendingRestore by viewModel.pendingRestore.collectAsStateWithLifecycle()
+                pendingRestore?.let { backup ->
+                    AlertDialog(
+                        onDismissRequest = viewModel::cancelRestore,
+                        title = { Text(tr("Replace your data?", "¿Reemplazar tus datos?")) },
+                        text = {
+                            val routines = backup.routineDays.size
+                            val sessions = backup.workoutSessions.size
+                            val sets = backup.workoutSets.size
+                            Text(
+                                tr(
+                                    "The backup contains $routines routines, $sessions workouts and $sets sets.\n\n" +
+                                        "This will replace your settings and workout history on this phone, " +
+                                        "including any workout in progress. To keep them, cancel and export a backup first.",
+                                    "La copia contiene $routines rutinas, $sessions sesiones y $sets series.\n\n" +
+                                        "Se sustituirán los ajustes y todo el historial de este móvil, " +
+                                        "incluido cualquier entrenamiento en curso. Si quieres conservarlos, " +
+                                        "cancela y exporta una copia primero."
+                                )
+                            )
+                        },
+                        dismissButton = { TextButton(onClick = viewModel::cancelRestore) { Text(tr("Cancel", "Cancelar")) } },
+                        confirmButton = { TextButton(onClick = viewModel::confirmRestore) { Text(tr("Replace", "Reemplazar")) } }
+                    )
+                }
                 KovaAppRoot(
                     viewModel = viewModel,
                     canDrawOverlays = canDrawOverlaysState,

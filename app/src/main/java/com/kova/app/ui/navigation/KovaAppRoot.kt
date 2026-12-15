@@ -1,6 +1,9 @@
 package com.kova.app.ui.navigation
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -68,7 +71,8 @@ fun KovaAppRoot(
     onRequestImportJson: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val restTimerState by viewModel.restTimerState.collectAsStateWithLifecycle()
+    val timer = viewModel.restTimerState.collectAsStateWithLifecycle()
+    val timerVisible by remember(timer) { derivedStateOf { timer.value.isVisible } }
     val finishedSummary by viewModel.finishedSummary.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
     val livePrExerciseIds by viewModel.livePrExerciseIds.collectAsStateWithLifecycle()
@@ -126,8 +130,8 @@ fun KovaAppRoot(
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = currentRoute in setOf(Routes.TODAY, Routes.ROUTINES, Routes.CALENDAR, Routes.SETTINGS)
     val islandTopOffset by animateDpAsState(
-        targetValue = if (restTimerState.isVisible) 62.dp else 0.dp,
-        label = "islandTopOffset"
+        targetValue = if (timerVisible) 62.dp else 0.dp,
+        animationSpec = tween(145), label = "islandTopOffset"
     )
 
     Box(
@@ -138,8 +142,9 @@ fun KovaAppRoot(
         NavHost(
             navController = navController,
             startDestination = Routes.TODAY,
-            enterTransition = { fadeIn() },
-            exitTransition = { fadeOut() },
+            enterTransition = { fadeIn(tween(130)) + slideInHorizontally(tween(150)) { it / 22 } },
+            popEnterTransition = { fadeIn(tween(120)) + slideInHorizontally(tween(135)) { -it / 22 } },
+            exitTransition = { fadeOut(tween(85)) },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = islandTopOffset)
@@ -362,7 +367,6 @@ fun KovaAppRoot(
                     onRequestPromotedNotificationPermission = onRequestPromotedNotificationPermission,
                     onExportBackup = onRequestExportJson,
                     onImportBackup = onRequestImportJson,
-                    onGoogleDriveClick = { viewModel.testGoogleDrivePreparation() },
                     onReopenOnboarding = { viewModel.reopenOnboarding() },
                     onClearAllData = { viewModel.clearAllData() }
                 )
@@ -370,16 +374,8 @@ fun KovaAppRoot(
         }
 
         // Global Dynamic Island Rest Timer Overlay
-        DynamicIslandRestTimer(
-            state = restTimerState,
-            accentColor = androidx.compose.ui.graphics.Color(uiState.preferences.accentPalette.previewHexDark),
-            onAdjust = { viewModel.restTimerManager.adjust(it) },
-            onSelectPreset = { viewModel.restTimerManager.selectPreset(it) },
-            onTogglePause = { viewModel.restTimerManager.togglePause() },
-            onToggleExpand = { viewModel.restTimerManager.toggleExpanded() },
-            onDismiss = { viewModel.restTimerManager.dismiss() },
-            modifier = Modifier.align(Alignment.TopCenter)
-        )
+        TimerOverlay(viewModel, androidx.compose.ui.graphics.Color(uiState.preferences.accentPalette.previewHexDark),
+            Modifier.align(Alignment.TopCenter))
 
         // Signature Floating Navigation Pill
         if (showBottomBar) {
@@ -434,4 +430,18 @@ private fun KovaSnackbarOverlay(
             actionColor = colors.accent
         )
     }
+}
+
+@Composable
+private fun TimerOverlay(viewModel: KovaViewModel, accent: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+    DynamicIslandRestTimer(
+        state = viewModel.restTimerState.collectAsStateWithLifecycle().value,
+        accentColor = accent,
+        onAdjust = { viewModel.restTimerManager.adjust(it) },
+        onSelectPreset = { viewModel.restTimerManager.selectPreset(it) },
+        onTogglePause = { viewModel.restTimerManager.togglePause() },
+        onToggleExpand = { viewModel.restTimerManager.toggleExpanded() },
+        onDismiss = { viewModel.restTimerManager.dismiss() },
+        modifier = modifier
+    )
 }

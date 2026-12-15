@@ -1,5 +1,7 @@
 package com.kova.app.domain.logic
 
+import com.kova.app.tr
+import com.kova.app.appLocale
 import com.kova.app.domain.model.ChartMetric
 import com.kova.app.domain.model.ExerciseAnalytics
 import com.kova.app.domain.model.ExerciseSessionPoint
@@ -94,7 +96,7 @@ object ProgressAnalyticsEngine {
                 trend = ProgressTrend.BUILDING_HISTORY,
                 trendDeltaPercent = null,
                 plateauSessionCount = 0,
-                summaryMessage = "Aún no hay registros. Completa tu primera sesión para ver tu gráfica.",
+                summaryMessage = tr("No history yet. Complete your first session to see your chart.", "Aún no hay registros. Completa tu primera sesión para ver tu gráfica."),
                 prPointIndexByMetric = emptyMap()
             )
         }
@@ -130,7 +132,7 @@ object ProgressAnalyticsEngine {
                 trend = ProgressTrend.BUILDING_HISTORY,
                 trendDeltaPercent = null,
                 plateauSessionCount = 0,
-                summaryMessage = "Primer registro guardado. En la próxima sesión empezarás a ver tu tendencia.",
+                summaryMessage = tr("First session logged. Your trend will appear after your next session.", "Primer registro guardado. En la próxima sesión empezarás a ver tu tendencia."),
                 prPointIndexByMetric = prIndices
             )
         }
@@ -154,22 +156,22 @@ object ProgressAnalyticsEngine {
                 val gainPct = if (prevBestScore > 0.0) {
                     ((latest.progressionScore - prevBestScore) / prevBestScore) * 100.0
                 } else 0.0
-                val rounded = String.format("%.1f", gainPct)
-                ProgressTrend.NEW_PR to "¡Mejor marca histórica! Subiste un +$rounded% sobre tu récord anterior."
+                val rounded = String.format(appLocale, "%.1f", gainPct)
+                ProgressTrend.NEW_PR to tr("New personal best! You beat your previous record by $rounded%.", "¡Mejor marca histórica! Subiste un +$rounded% sobre tu récord anterior.")
             }
             plateauCount >= 3 -> {
-                ProgressTrend.PLATEAU to "$plateauCount sesiones seguidas sin superar tu techo. Prueba subir +${unit.stepLabel} o buscar +1 rep en la primera serie."
+                ProgressTrend.PLATEAU to tr("No new record in $plateauCount sessions. Try adding ${unit.stepLabel} or one more rep to the first set.", "$plateauCount sesiones seguidas sin superar tu techo. Prueba subir +${unit.stepLabel} o buscar +1 rep en la primera serie.")
             }
             deltaVsPrevious >= 0.5 -> {
-                val rounded = String.format("%.1f", deltaVsPrevious)
-                ProgressTrend.IMPROVING to "Buena progresión (+$rounded% respecto a la sesión anterior)."
+                val rounded = String.format(appLocale, "%.1f", deltaVsPrevious)
+                ProgressTrend.IMPROVING to tr("Good progress (+$rounded% vs previous session).", "Buena progresión (+$rounded% respecto a la sesión anterior).")
             }
             deltaVsPrevious <= -3.0 -> {
-                val rounded = String.format("%.1f", abs(deltaVsPrevious))
-                ProgressTrend.DIP to "Rendimiento un -$rounded% respecto a la última sesión. Normal si hubo fatiga acumulada."
+                val rounded = String.format(appLocale, "%.1f", abs(deltaVsPrevious))
+                ProgressTrend.DIP to tr("Down $rounded% from your last session. Accumulated fatigue can affect performance.", "Rendimiento un -$rounded% respecto a la última sesión. Normal si hubo fatiga acumulada.")
             }
             else -> {
-                ProgressTrend.IMPROVING to "Rendimiento estable respecto a tu última sesión."
+                ProgressTrend.IMPROVING to tr("Steady performance compared with your last session.", "Rendimiento estable respecto a tu última sesión.")
             }
         }
 

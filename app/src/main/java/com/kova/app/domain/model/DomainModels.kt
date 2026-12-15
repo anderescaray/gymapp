@@ -1,5 +1,6 @@
 package com.kova.app.domain.model
 
+import com.kova.app.tr
 import java.time.LocalDate
 
 enum class WeightUnit(val label: String, val stepLabel: String) {
@@ -7,29 +8,38 @@ enum class WeightUnit(val label: String, val stepLabel: String) {
     LB("lb", "5 lb")
 }
 
-enum class ThemeMode(val displayName: String) {
-    SYSTEM("Sistema"),
-    LIGHT("Claro"),
-    DARK("Oscuro")
+enum class ThemeMode {
+    SYSTEM, LIGHT, DARK;
+
+    val displayName: String get() = when (this) {
+        SYSTEM -> tr("System", "Sistema")
+        LIGHT -> tr("Light", "Claro")
+        DARK -> tr("Dark", "Oscuro")
+    }
 }
 
 enum class AccentPalette(
-    val displayName: String,
-    val description: String,
+    private val english: String,
+    private val spanish: String,
+    private val englishDescription: String,
+    private val spanishDescription: String,
     val previewHexLight: Long,
     val previewHexDark: Long
 ) {
-    VOLT("Volt", "Lima atlético", 0xFF3D7A00, 0xFFC6F635),
-    CORAL("Coral", "Bermellón vivo", 0xFFD94426, 0xFFFF6B4A),
-    COBALT("Cobalto", "Azul precisión", 0xFF0A66FF, 0xFF5C9DFF),
-    EMERALD("Esmeralda", "Verde nórdico", 0xFF0E8A5F, 0xFF34D399),
-    AMBER("Ámbar", "Oro titanio", 0xFFC26D00, 0xFFFBBF24),
-    ROSE("Rosa", "Rosita claro", 0xFFF6A6C1, 0xFFF7A8C4)
+    VOLT("Mint", "Menta", "Glacier green", "Verde glaciar", 0xFF006958, 0xFF70F2CA),
+    CORAL("Coral", "Coral", "Bright vermilion", "Bermellón vivo", 0xFFD94426, 0xFFFF6B4A),
+    COBALT("Cobalt", "Cobalto", "Electric blue", "Azul precisión", 0xFF0A66FF, 0xFF5C9DFF),
+    EMERALD("Emerald", "Esmeralda", "Nordic green", "Verde nórdico", 0xFF0E8A5F, 0xFF34D399),
+    AMBER("Amber", "Ámbar", "Titanium gold", "Oro titanio", 0xFFC26D00, 0xFFFBBF24),
+    ROSE("Rose", "Rosa", "Soft pink", "Rosa claro", 0xFFF6A6C1, 0xFFF7A8C4);
+
+    val displayName get() = tr(english, spanish)
+    val description get() = tr(englishDescription, spanishDescription)
 }
 
 object RoutineColorPresets {
     val hexPalette: List<String> = listOf(
-        "#C6F635", // Volt
+        "#70F2CA", // Mint
         "#FF6B4A", // Coral
         "#4D94FF", // Cobalt
         "#34D399", // Emerald
@@ -143,19 +153,34 @@ data class SessionWithSets(
         get() = completedSets.sumOf { it.weightKg * it.reps }
 }
 
-enum class ChartMetric(val label: String, val shortLabel: String) {
-    ESTIMATED_1RM("1RM est.", "1RM"),
-    MAX_WEIGHT("Peso máx.", "Peso"),
-    TOTAL_VOLUME("Volumen", "Vol."),
-    BEST_REPS("Reps", "Reps")
+enum class ChartMetric {
+    ESTIMATED_1RM, MAX_WEIGHT, TOTAL_VOLUME, BEST_REPS;
+
+    val label get() = when (this) {
+        ESTIMATED_1RM -> tr("Est. 1RM", "1RM est.")
+        MAX_WEIGHT -> tr("Max weight", "Peso máx.")
+        TOTAL_VOLUME -> tr("Volume", "Volumen")
+        BEST_REPS -> "Reps"
+    }
+
+    val shortLabel get() = when (this) {
+        ESTIMATED_1RM -> "1RM"
+        MAX_WEIGHT -> tr("Weight", "Peso")
+        TOTAL_VOLUME -> "Vol."
+        BEST_REPS -> "Reps"
+    }
 }
 
-enum class ProgressTrend(val badgeLabel: String) {
-    NEW_PR("Nuevo récord · PR"),
-    IMPROVING("En progreso"),
-    PLATEAU("Estancado"),
-    DIP("Ligera bajada"),
-    BUILDING_HISTORY("Empezando")
+enum class ProgressTrend {
+    NEW_PR, IMPROVING, PLATEAU, DIP, BUILDING_HISTORY;
+
+    val badgeLabel get() = when (this) {
+        NEW_PR -> tr("New personal record", "Nuevo récord · PR")
+        IMPROVING -> tr("Improving", "En progreso")
+        PLATEAU -> tr("Plateau", "Estancado")
+        DIP -> tr("Slight dip", "Ligera bajada")
+        BUILDING_HISTORY -> tr("Getting started", "Empezando")
+    }
 }
 
 data class ExerciseSessionPoint(

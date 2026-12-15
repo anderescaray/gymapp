@@ -1,3 +1,2 @@
-# Keep Room entities & backup codec cleanly
--keep class com.kova.app.data.local.** { *; }
--keep class com.kova.app.domain.sync.** { *; }
+# Room supplies its own keep rules for database constructors. Backup keys are
+# explicit JSON strings, so entity and codec members can be optimized by R8.

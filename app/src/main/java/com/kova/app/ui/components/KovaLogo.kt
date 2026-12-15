@@ -20,7 +20,7 @@ fun KovaLogoMark(
     containerColor: Color = Color(0xFF111318),
     plateColor: Color = Color(0xFFFFFFFF),
     outerPlateColor: Color = Color(0xFFC9D0DC),
-    accentCollarColor: Color = Color(0xFFC6F635)
+    accentCollarColor: Color = Color(0xFF70F2CA)
 ) {
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
@@ -30,7 +30,7 @@ fun KovaLogoMark(
         // Obsidian studio squircle background
         drawRoundRect(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF232833), containerColor, Color(0xFF0C0E12)),
+                colors = listOf(Color(0xFF193F40), containerColor, Color(0xFF081516)),
                 center = Offset(w * 0.5f, h * 0.42f),
                 radius = w * 0.78f
             ),
@@ -39,7 +39,7 @@ fun KovaLogoMark(
             cornerRadius = CornerRadius(corner, corner)
         )
 
-        // Subtle ambient Volt glow
+        // Subtle ambient Mint glow
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(accentCollarColor.copy(alpha = 0.16f), Color.Transparent),

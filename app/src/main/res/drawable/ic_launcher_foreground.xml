@@ -20,14 +20,14 @@
             android:fillColor="#F4F6FA"
             android:pathData="M48,51.6 L60,51.6 C60.6,51.6 61,52.0 61,52.6 C61,53.2 60.6,53.6 60,53.6 L48,53.6 C47.4,53.6 47,53.2 47,52.6 C47,52.0 47.4,51.6 48,51.6 Z" />
 
-        <!-- Left Volt locking collar -->
+        <!-- Left Mint locking collar -->
         <path
-            android:fillColor="#C6F635"
+            android:fillColor="#70F2CA"
             android:pathData="M43.9,46.0 C44.7,46.0 45.4,46.7 45.4,47.5 L45.4,60.5 C45.4,61.3 44.7,62.0 43.9,62.0 C43.1,62.0 42.4,61.3 42.4,60.5 L42.4,47.5 C42.4,46.7 43.1,46.0 43.9,46.0 Z" />
 
-        <!-- Right Volt locking collar -->
+        <!-- Right Mint locking collar -->
         <path
-            android:fillColor="#C6F635"
+            android:fillColor="#70F2CA"
             android:pathData="M64.1,46.0 C64.9,46.0 65.6,46.7 65.6,47.5 L65.6,60.5 C65.6,61.3 64.9,62.0 64.1,62.0 C63.3,62.0 62.6,61.3 62.6,60.5 L62.6,47.5 C62.6,46.7 63.3,46.0 64.1,46.0 Z" />
 
         <!-- Left inner heavy plate -->

@@ -1,10 +1,20 @@
 package com.kova.app.ui.screens
 
+import com.kova.app.tr
+import com.kova.app.appLocale
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.key
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,7 +73,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -136,7 +145,7 @@ fun ActiveWorkoutScreen(
     val mandatoryExercises = remember(routineExercises) { routineExercises.filter { it.isMandatory } }
     val optionalExercises = remember(routineExercises) { routineExercises.filterNot { it.isMandatory } }
 
-    val dayStatus = remember(routineExercises, session.targetExerciseCountSnapshot, activeSession.sets) {
+    val dayStatus = remember(appLocale, routineExercises, session.targetExerciseCountSnapshot, activeSession.sets) {
         DayGoalEvaluator.evaluate(
             routineExercises = routineExercises,
             targetExerciseCount = session.targetExerciseCountSnapshot,
@@ -147,14 +156,8 @@ fun ActiveWorkoutScreen(
     var expandedExerciseId by rememberSaveable(session.id) {
         mutableLongStateOf(routineExercises.firstOrNull()?.id ?: -1L)
     }
-    var elapsedSec by remember(session.startedAtEpochMillis) {
-        mutableLongStateOf(((System.currentTimeMillis() - session.startedAtEpochMillis) / 1000L).coerceAtLeast(0L))
-    }
-    LaunchedEffect(session.startedAtEpochMillis) {
-        while (true) {
-            elapsedSec = ((System.currentTimeMillis() - session.startedAtEpochMillis) / 1000L).coerceAtLeast(0L)
-            delay(1000L)
-        }
+    val setsByExercise = remember(activeSession.sets) {
+        activeSession.sets.sortedBy { it.setIndex }.groupBy { it.exerciseId }
     }
 
     var showFinishConfirm by remember { mutableStateOf(false) }
@@ -198,7 +201,7 @@ fun ActiveWorkoutScreen(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Minimizar",
+                        contentDescription = tr("Minimize", "Minimizar"),
                         tint = colors.inkPrimary,
                         modifier = Modifier.size(20.dp)
                     )
@@ -222,11 +225,7 @@ fun ActiveWorkoutScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = WeightFormatter.formatDuration(elapsedSec),
-                        style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = colors.inkSecondary
-                    )
+                    WorkoutClock(session.startedAtEpochMillis)
                 }
             }
 
@@ -249,7 +248,7 @@ fun ActiveWorkoutScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Timer,
-                            contentDescription = "Iniciar descanso",
+                            contentDescription = tr("Start rest", "Iniciar descanso"),
                             tint = colors.accentText,
                             modifier = Modifier.size(17.dp)
                         )
@@ -269,9 +268,9 @@ fun ActiveWorkoutScreen(
                         .clickable { showFinishConfirm = true }
                 ) {
                     Text(
-                        text = "Finalizar",
+                        text = tr("Finish", "Finalizar"),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = if (dayStatus.isComplete) Color.White else colors.onAccent,
+                        color = if (dayStatus.isComplete) colors.canvas else colors.onAccent,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                     )
                 }
@@ -307,7 +306,7 @@ fun ActiveWorkoutScreen(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "Obligatorios: ${dayStatus.mandatoryCompleted}/${dayStatus.mandatoryTotal}  ·  Opcionales: ${dayStatus.optionalCompleted}/${dayStatus.optionalRequired}",
+                                text = tr("Required: ${dayStatus.mandatoryCompleted}/${dayStatus.mandatoryTotal}  ·  Optional: ${dayStatus.optionalCompleted}/${dayStatus.optionalRequired}", "Obligatorios: ${dayStatus.mandatoryCompleted}/${dayStatus.mandatoryTotal}  ·  Opcionales: ${dayStatus.optionalCompleted}/${dayStatus.optionalRequired}"),
                                 style = MaterialTheme.typography.bodySmall.tabular(),
                                 color = colors.inkSecondary
                             )
@@ -329,6 +328,7 @@ fun ActiveWorkoutScreen(
                         trackColor = colors.surfaceTonal,
                         strokeCap = StrokeCap.Round
                     )
+                    LiveTotals(activeSession.sets, unit)
                 }
             }
 
@@ -355,13 +355,13 @@ fun ActiveWorkoutScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "Ver descanso flotante sobre otras apps",
+                                text = tr("Show rest timer over other apps", "Ver descanso flotante sobre otras apps"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.inkPrimary,
                                 modifier = Modifier.weight(1f)
                             )
                             KovaStatusPill(
-                                text = "Activar",
+                                text = tr("Enable", "Activar"),
                                 containerColor = colors.accentSoft,
                                 contentColor = colors.accentText
                             )
@@ -374,7 +374,7 @@ fun ActiveWorkoutScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Ocultar",
+                                    contentDescription = tr("Hide", "Ocultar"),
                                     tint = colors.inkTertiary,
                                     modifier = Modifier.size(15.dp)
                                 )
@@ -388,11 +388,11 @@ fun ActiveWorkoutScreen(
             if (mandatoryExercises.isNotEmpty()) {
                 item {
                     KovaSectionHeader(
-                        title = "Obligatorios (${dayStatus.mandatoryCompleted}/${dayStatus.mandatoryTotal})",
+                        title = tr("Required (${dayStatus.mandatoryCompleted}/${dayStatus.mandatoryTotal})", "Obligatorios (${dayStatus.mandatoryCompleted}/${dayStatus.mandatoryTotal})"),
                         trailing = {
                             if (dayStatus.mandatoryRemaining == 0) {
                                 Text(
-                                    text = "✓ Completados",
+                                    text = tr("✓ Complete", "✓ Completados"),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.success
                                 )
@@ -401,9 +401,7 @@ fun ActiveWorkoutScreen(
                     )
                 }
                 items(mandatoryExercises, key = { it.id }) { ex ->
-                    val setsForEx = activeSession.sets
-                        .filter { it.exerciseId == ex.id }
-                        .sortedBy { it.setIndex }
+                    val setsForEx = setsByExercise[ex.id].orEmpty()
                     val lastSets = remember(ex.id, ex.linkedGroupId, session.id) { lastSessionSetsProvider(ex.id) }
                     ActiveExerciseAccordionCard(
                         exercise = ex,
@@ -428,10 +426,10 @@ fun ActiveWorkoutScreen(
             if (optionalExercises.isNotEmpty()) {
                 item {
                     KovaSectionHeader(
-                        title = "Opcionales (${dayStatus.optionalCompleted}/${dayStatus.optionalRequired})",
+                        title = tr("Optional (${dayStatus.optionalCompleted}/${dayStatus.optionalRequired})", "Opcionales (${dayStatus.optionalCompleted}/${dayStatus.optionalRequired})"),
                         trailing = {
-                            val hint = if (dayStatus.optionalRemaining == 0) "✓ Listo · puedes añadir extras"
-                            else "Elige ${dayStatus.optionalRemaining} más"
+                            val hint = if (dayStatus.optionalRemaining == 0) tr("✓ Done · add extras if you like", "✓ Listo · puedes añadir extras")
+                            else tr("Choose ${dayStatus.optionalRemaining} more", "Elige ${dayStatus.optionalRemaining} más")
                             Text(
                                 text = hint,
                                 style = MaterialTheme.typography.labelMedium,
@@ -441,9 +439,7 @@ fun ActiveWorkoutScreen(
                     )
                 }
                 items(optionalExercises, key = { it.id }) { ex ->
-                    val setsForEx = activeSession.sets
-                        .filter { it.exerciseId == ex.id }
-                        .sortedBy { it.setIndex }
+                    val setsForEx = setsByExercise[ex.id].orEmpty()
                     val lastSets = remember(ex.id, ex.linkedGroupId, session.id) { lastSessionSetsProvider(ex.id) }
                     ActiveExerciseAccordionCard(
                         exercise = ex,
@@ -473,7 +469,7 @@ fun ActiveWorkoutScreen(
                 ) {
                     if (session.routineDayId != null) {
                         KovaSecondaryButton(
-                            text = "Añadir ejercicio a ${session.routineDayNameSnapshot}",
+                            text = tr("Add exercise to ${session.routineDayNameSnapshot}", "Añadir ejercicio a ${session.routineDayNameSnapshot}"),
                             icon = Icons.Rounded.Add,
                             onClick = { showAddExerciseSheet = true },
                             modifier = Modifier.fillMaxWidth()
@@ -481,7 +477,7 @@ fun ActiveWorkoutScreen(
                     }
                     TextButton(onClick = { showDiscardConfirm = true }) {
                         Text(
-                            text = "Descartar entrenamiento",
+                            text = tr("Discard workout", "Descartar entrenamiento"),
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.danger
                         )
@@ -500,9 +496,9 @@ fun ActiveWorkoutScreen(
             title = {
                 Text(
                     text = when {
-                        totalSetsDone == 0 -> "Aún no has marcado ninguna serie"
-                        dayStatus.isComplete -> "¿Finalizar y guardar sesión?"
-                        else -> "¿Finalizar antes del objetivo?"
+                        totalSetsDone == 0 -> tr("No sets checked off yet", "Aún no has marcado ninguna serie")
+                        dayStatus.isComplete -> tr("Finish and save workout?", "¿Finalizar y guardar sesión?")
+                        else -> tr("Finish before reaching your goal?", "¿Finalizar antes del objetivo?")
                     },
                     color = colors.inkPrimary
                 )
@@ -511,13 +507,13 @@ fun ActiveWorkoutScreen(
                 Text(
                     text = when {
                         totalSetsDone == 0 ->
-                            "Marca al menos una serie con el check verde para guardar el entrenamiento, o descártalo."
+                            tr("Check off at least one set to save your workout, or discard it.", "Marca al menos una serie con el check verde para guardar el entrenamiento, o descártalo.")
                         dayStatus.isComplete && uncheckedCount > 0 ->
-                            "${dayStatus.statusHeadline}. Se guardarán tus $totalSetsDone series completadas (las $uncheckedCount series sin marcar se omitirán)."
+                            tr("${dayStatus.statusHeadline}. Completed sets to save: $totalSetsDone. Unchecked sets to skip: $uncheckedCount.", "${dayStatus.statusHeadline}. Se guardarán tus $totalSetsDone series completadas (las $uncheckedCount series sin marcar se omitirán).")
                         dayStatus.isComplete ->
-                            "${dayStatus.statusHeadline}. Se guardarán tus $totalSetsDone series y se actualizarán tus gráficas y calendario."
+                            tr("${dayStatus.statusHeadline}. We'll save your sets ($totalSetsDone) and update your charts and calendar.", "${dayStatus.statusHeadline}. Se guardarán tus $totalSetsDone series y se actualizarán tus gráficas y calendario.")
                         else ->
-                            "${dayStatus.statusHeadline}. Se guardarán las $totalSetsDone series que ya completaste."
+                            tr("${dayStatus.statusHeadline}. We'll save your completed sets ($totalSetsDone).", "${dayStatus.statusHeadline}. Se guardarán las $totalSetsDone series que ya completaste.")
                     },
                     color = colors.inkSecondary
                 )
@@ -529,7 +525,7 @@ fun ActiveWorkoutScreen(
                         onFinishSession()
                     }) {
                         Text(
-                            text = if (dayStatus.isComplete) "Guardar entreno" else "Guardar sesión",
+                            text = if (dayStatus.isComplete) tr("Save workout", "Guardar entreno") else tr("Save session", "Guardar sesión"),
                             color = if (dayStatus.isComplete) colors.success else colors.accentText,
                             fontWeight = FontWeight.Bold
                         )
@@ -539,13 +535,13 @@ fun ActiveWorkoutScreen(
                         showFinishConfirm = false
                         onDiscardSession()
                     }) {
-                        Text("Descartar", color = colors.danger, fontWeight = FontWeight.Bold)
+                        Text(tr("Discard", "Descartar"), color = colors.danger, fontWeight = FontWeight.Bold)
                     }
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showFinishConfirm = false }) {
-                    Text("Seguir entrenando", color = colors.inkSecondary)
+                    Text(tr("Keep training", "Seguir entrenando"), color = colors.inkSecondary)
                 }
             }
         )
@@ -555,10 +551,10 @@ fun ActiveWorkoutScreen(
         AlertDialog(
             onDismissRequest = { showDiscardConfirm = false },
             containerColor = colors.surface,
-            title = { Text("¿Descartar este entreno?", color = colors.inkPrimary) },
+            title = { Text(tr("Discard this workout?", "¿Descartar este entreno?"), color = colors.inkPrimary) },
             text = {
                 Text(
-                    "Se perderán las series registradas en esta sesión activa.",
+                    tr("All sets logged in this session will be lost.", "Se perderán las series registradas en esta sesión activa."),
                     color = colors.inkSecondary
                 )
             },
@@ -567,12 +563,12 @@ fun ActiveWorkoutScreen(
                     showDiscardConfirm = false
                     onDiscardSession()
                 }) {
-                    Text("Descartar", color = colors.danger, fontWeight = FontWeight.Bold)
+                    Text(tr("Discard", "Descartar"), color = colors.danger, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDiscardConfirm = false }) {
-                    Text("Cancelar", color = colors.inkSecondary)
+                    Text(tr("Cancel", "Cancelar"), color = colors.inkSecondary)
                 }
             }
         )
@@ -614,8 +610,7 @@ private fun ActiveExerciseAccordionCard(
 
     Surface(
         modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)),
+            .fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         color = colors.surface,
         border = BorderStroke(
@@ -647,8 +642,8 @@ private fun ActiveExerciseAccordionCard(
                     if (isDone) {
                         Icon(
                             imageVector = Icons.Rounded.Check,
-                            contentDescription = "Completado",
-                            tint = Color.White,
+                            contentDescription = tr("Completed", "Completado"),
+                            tint = colors.canvas,
                             modifier = Modifier.size(16.dp)
                         )
                     } else {
@@ -686,13 +681,13 @@ private fun ActiveExerciseAccordionCard(
                     val subText = when {
                         completedSets.isNotEmpty() -> {
                             val best = completedSets.maxBy { it.weightKg * 100 + it.reps }
-                            "${completedSets.size} ${if (completedSets.size == 1) "serie" else "series"} · ${WeightFormatter.formatWeight(best.weightKg, unit, false)} × ${best.reps}"
+                            "${completedSets.size} ${if (completedSets.size == 1) tr("set", "serie") else tr("sets", "series")} · ${WeightFormatter.formatWeight(best.weightKg, unit, false)} × ${best.reps}"
                         }
                         lastSessionSets.isNotEmpty() -> {
                             val first = lastSessionSets.first()
-                            "Última vez: ${WeightFormatter.formatWeight(first.weightKg, unit, false)} × ${first.reps}"
+                            tr("Last time: ${WeightFormatter.formatWeight(first.weightKg, unit, false)} × ${first.reps}", "Última vez: ${WeightFormatter.formatWeight(first.weightKg, unit, false)} × ${first.reps}")
                         }
-                        else -> "Toca para registrar series"
+                        else -> tr("Tap to log sets", "Toca para registrar series")
                     }
                     Text(
                         text = subText,
@@ -714,7 +709,7 @@ private fun ActiveExerciseAccordionCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.AutoGraph,
-                        contentDescription = "Ver gráfica",
+                        contentDescription = tr("View chart", "Ver gráfica"),
                         tint = colors.inkSecondary,
                         modifier = Modifier.size(18.dp)
                     )
@@ -728,7 +723,11 @@ private fun ActiveExerciseAccordionCard(
             }
 
             // Expanded Set Logger Body
-            AnimatedVisibility(visible = isExpanded) {
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = fadeIn(tween(110)) + expandVertically(tween(150)),
+                exit = fadeOut(tween(80)) + shrinkVertically(tween(120))
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -743,14 +742,14 @@ private fun ActiveExerciseAccordionCard(
                     )
 
                     // Last Session Ghost Banner + 1-Tap Copy
-                    if (lastSessionSets.isNotEmpty()) {
+                    if (lastSessionSets.isNotEmpty() && sets.isEmpty()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Última vez: " + lastSessionSets.take(3).joinToString(" · ") {
+                                text = tr("Last time: ", "Última vez: ") + lastSessionSets.take(3).joinToString(" · ") {
                                     "${WeightFormatter.formatCompactWeight(it.weightKg, unit, false)}×${it.reps}"
                                 },
                                 style = MaterialTheme.typography.bodySmall.tabular(),
@@ -759,34 +758,32 @@ private fun ActiveExerciseAccordionCard(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
-                            if (sets.isEmpty()) {
-                                Surface(
-                                    shape = RoundedCornerShape(100.dp),
-                                    color = colors.accentSoft,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(100.dp))
-                                        .clickable {
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onCopyLastSession()
-                                        }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.ContentCopy,
-                                            contentDescription = null,
-                                            tint = colors.accentText,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Text(
-                                            text = "Copiar (${lastSessionSets.size})",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = colors.accentText
-                                        )
+                            Surface(
+                                shape = RoundedCornerShape(100.dp),
+                                color = colors.accentSoft,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onCopyLastSession()
                                     }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ContentCopy,
+                                        contentDescription = null,
+                                        tint = colors.accentText,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = tr("Copy (${lastSessionSets.size})", "Copiar (${lastSessionSets.size})"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.accentText
+                                    )
                                 }
                             }
                         }
@@ -801,7 +798,7 @@ private fun ActiveExerciseAccordionCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "SERIE",
+                                text = tr("SET", "SERIE"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.inkTertiary,
                                 modifier = Modifier.width(34.dp)
@@ -827,13 +824,15 @@ private fun ActiveExerciseAccordionCard(
 
                     sets.forEachIndexed { idx, set ->
                         val prevReference = lastSessionSets.getOrNull(idx)
-                        WorkoutSetRowItem(
-                            set = set,
-                            previousSet = prevReference,
-                            unit = unit,
-                            onUpdate = onUpdateSet,
-                            onDelete = { onDeleteSet(set) }
-                        )
+                        key(set.id) {
+                            WorkoutSetRowItem(
+                                set = set,
+                                previousSet = prevReference,
+                                unit = unit,
+                                onUpdate = onUpdateSet,
+                                onDelete = { onDeleteSet(set) }
+                            )
+                        }
                     }
 
                     // Add Set Button (auto-populates from last set in current session or historical session)
@@ -872,7 +871,7 @@ private fun ActiveExerciseAccordionCard(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "Añadir serie ${sets.size + 1}",
+                                text = tr("Add set ${sets.size + 1}", "Añadir serie ${sets.size + 1}"),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.inkPrimary
                             )
@@ -895,6 +894,21 @@ private fun WorkoutSetRowItem(
     val colors = KovaTheme.colors
     val haptics = LocalHapticFeedback.current
 
+    var confirmDelete by remember { mutableStateOf(false) }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(tr("Delete set ${set.setIndex}?", "¿Eliminar serie ${set.setIndex}?")) },
+            text = { Text(tr("${WeightFormatter.formatWeight(set.weightKg, unit)} × ${set.reps} reps", "${WeightFormatter.formatWeight(set.weightKg, unit)} × ${set.reps} repeticiones")) },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; onDelete() }) {
+                    Text(tr("Delete", "Eliminar"), color = colors.danger)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Cancel", "Cancelar")) } }
+        )
+    }
+
     val displayWeight = WeightFormatter.kgToDisplay(set.weightKg, unit)
     var weightText by remember(set.id, unit) {
         mutableStateOf(WeightFormatter.formatNumber(displayWeight))
@@ -907,6 +921,8 @@ private fun WorkoutSetRowItem(
 
     fun currentLocalWeightKg(): Double {
         val parsed = weightText.toDoubleOrNull()?.coerceIn(0.0, 2000.0) ?: 0.0
+        // An unchanged rounded lb value must preserve the exact stored mass.
+        if (weightText == WeightFormatter.formatNumber(displayWeight)) return set.weightKg
         return WeightFormatter.displayToKg(parsed, unit)
     }
 
@@ -1012,6 +1028,7 @@ private fun WorkoutSetRowItem(
                         cursorBrush = SolidColor(colors.accentText),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .semantics { contentDescription = tr("Weight in ${unit.label}, set ${set.setIndex}", "Peso en ${unit.label}, serie ${set.setIndex}") }
                             .onFocusChanged { isWeightFocused = it.isFocused }
                     )
                 }
@@ -1056,6 +1073,7 @@ private fun WorkoutSetRowItem(
                         cursorBrush = SolidColor(colors.accentText),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .semantics { contentDescription = tr("Reps, set ${set.setIndex}", "Repeticiones, serie ${set.setIndex}") }
                             .onFocusChanged { isRepsFocused = it.isFocused }
                     )
                 }
@@ -1070,7 +1088,7 @@ private fun WorkoutSetRowItem(
                     .clickable {
                         val nextDone = !set.isCompleted
                         val effectiveReps = if (nextDone) currentLocalReps().coerceAtLeast(1) else currentLocalReps()
-                        if (nextDone && repsText.isBlank()) {
+                        if (nextDone && currentLocalReps() == 0) {
                             repsText = effectiveReps.toString()
                         }
                         val effectiveKg = currentLocalWeightKg()
@@ -1088,8 +1106,8 @@ private fun WorkoutSetRowItem(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Check,
-                    contentDescription = if (set.isCompleted) "Desmarcar serie" else "Completar serie",
-                    tint = if (set.isCompleted) Color.White else colors.inkTertiary,
+                    contentDescription = if (set.isCompleted) tr("Uncheck set", "Desmarcar serie") else tr("Complete set", "Completar serie"),
+                    tint = if (set.isCompleted) colors.canvas else colors.inkTertiary,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -1099,40 +1117,50 @@ private fun WorkoutSetRowItem(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(CircleShape)
-                    .clickable(onClick = onDelete),
+                    .clickable { if (set.isCompleted) confirmDelete = true else onDelete() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
-                    contentDescription = "Eliminar serie",
+                    contentDescription = tr("Delete set", "Eliminar serie"),
                     tint = colors.inkTertiary,
                     modifier = Modifier.size(16.dp)
                 )
             }
         }
 
-        // Subtle Quick Reference + 1-Tap Stepper Strip (±2.5 kg / ±1 rep)
+        if (set.isCompleted && !isRepsFocused && !isWeightFocused) return@Column
+
+        // Reuse an individual set without replacing the rest of the session.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (previousSet != null) {
-                Text(
-                    text = "Ant: ${WeightFormatter.formatCompactWeight(previousSet.weightKg, unit, false)}×${previousSet.reps}",
-                    style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = colors.inkTertiary
-                )
-            } else {
-                Text(
-                    text = "Ajuste rápido",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.inkTertiary
-                )
+            if (previousSet != null && !set.isCompleted) {
+                val lastWeight = WeightFormatter.formatCompactWeight(previousSet.weightKg, unit)
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.accentSoft,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        weightText = lastWeight
+                        repsText = previousSet.reps.toString()
+                        onUpdate(set.copy(weightKg = previousSet.weightKg, reps = previousSet.reps), false)
+                    }
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, tr("Copy previous set", "Copiar serie anterior"), Modifier.size(14.dp), tint = colors.accentText)
+                        Text("$lastWeight × ${previousSet.reps}", style = MaterialTheme.typography.labelMedium.tabular(), color = colors.accentText)
+                    }
+                }
             }
-
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 QuickNudgeChip("-${unit.stepLabel}") {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1188,7 +1216,7 @@ private fun QuickNudgeChip(label: String, onClick: () -> Unit) {
             text = label,
             style = MaterialTheme.typography.bodySmall.tabular().copy(fontWeight = FontWeight.Medium),
             color = colors.inkSecondary,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 7.dp)
         )
     }
 }
@@ -1213,6 +1241,7 @@ fun WorkoutSummarySheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1235,7 +1264,7 @@ fun WorkoutSummarySheet(
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = if (summary.isDayGoalMet) "¡Sesión completada!" else "Entrenamiento guardado",
+                    text = if (summary.isDayGoalMet) tr("Workout complete!", "¡Sesión completada!") else tr("Workout saved", "Entrenamiento guardado"),
                     style = MaterialTheme.typography.headlineMedium,
                     color = colors.inkPrimary
                 )
@@ -1252,17 +1281,17 @@ fun WorkoutSummarySheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 SummaryStatTile(
-                    label = "Ejercicios",
+                    label = tr("Exercises", "Ejercicios"),
                     value = "${summary.completedExercises}/${summary.targetExercises}",
                     modifier = Modifier.weight(1f)
                 )
                 SummaryStatTile(
-                    label = "Series",
+                    label = tr("Sets", "Series"),
                     value = "${summary.totalSets}",
                     modifier = Modifier.weight(1f)
                 )
                 SummaryStatTile(
-                    label = "Volumen",
+                    label = tr("Volume", "Volumen"),
                     value = WeightFormatter.formatVolume(summary.totalVolumeKg, unit),
                     modifier = Modifier.weight(1f)
                 )
@@ -1280,7 +1309,7 @@ fun WorkoutSummarySheet(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "NUEVOS RÉCORDS PERSONALES (PR)",
+                            text = tr("NEW PERSONAL RECORDS (PR)", "NUEVOS RÉCORDS PERSONALES (PR)"),
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.success
                         )
@@ -1296,7 +1325,7 @@ fun WorkoutSummarySheet(
             Spacer(Modifier.height(4.dp))
 
             KovaPrimaryButton(
-                text = "Listo",
+                text = tr("Done", "Listo"),
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1333,6 +1362,54 @@ private fun SummaryStatTile(
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.inkSecondary
             )
+        }
+    }
+}
+
+
+@Composable
+private fun WorkoutClock(startTime: Long) {
+    var elapsedSec by remember(startTime) {
+        mutableLongStateOf(((System.currentTimeMillis() - startTime) / 1000L).coerceAtLeast(0L))
+    }
+    LaunchedEffect(startTime) {
+        while (true) {
+            elapsedSec = ((System.currentTimeMillis() - startTime) / 1000L).coerceAtLeast(0L)
+            delay(1000L)
+        }
+    }
+
+    Text(
+        text = WeightFormatter.formatDuration(elapsedSec),
+        style = MaterialTheme.typography.bodySmall.tabular(),
+        color = KovaTheme.colors.accentText
+    )
+}
+
+@Composable
+private fun LiveTotals(sets: List<WorkoutSet>, unit: WeightUnit) {
+    val colors = KovaTheme.colors
+    val done = remember(sets) { sets.filter { it.isCompleted && it.reps > 0 } }
+    val volume = remember(done, unit, appLocale) {
+        WeightFormatter.formatVolume(done.sumOf { it.weightKg * it.reps }, unit)
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        listOf(
+            tr("Sets", "Series") to done.size.toString(),
+            "Reps" to done.sumOf { it.reps }.toString(),
+            tr("Volume", "Volumen") to volume
+        ).forEachIndexed { index, (label, value) ->
+            Column(Modifier.weight(if (index == 2) 1.6f else 1f)) {
+                Text(label, style = MaterialTheme.typography.labelMedium, color = colors.inkSecondary)
+                Text(
+                    value,
+                    style = MaterialTheme.typography.titleLarge.tabular(),
+                    color = if (index == 2) colors.accentText else colors.inkPrimary
+                )
+            }
         }
     }
 }

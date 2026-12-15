@@ -1,7 +1,6 @@
 package com.kova.app.ui.theme
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -47,64 +46,41 @@ fun KovaTheme(
         ThemeMode.DARK -> true
     }
 
-    val target = buildKovaColors(isDark = isDark, palette = accentPalette)
-    val animSpec = tween<Color>(durationMillis = 280)
-
-    val animated = target.copy(
-        canvas = animateColorAsState(target.canvas, animSpec, label = "canvas").value,
-        surface = animateColorAsState(target.surface, animSpec, label = "surface").value,
-        surfaceTonal = animateColorAsState(target.surfaceTonal, animSpec, label = "surfaceTonal").value,
-        surfaceElevated = animateColorAsState(target.surfaceElevated, animSpec, label = "surfaceElevated").value,
-        border = animateColorAsState(target.border, animSpec, label = "border").value,
-        inkPrimary = animateColorAsState(target.inkPrimary, animSpec, label = "inkPrimary").value,
-        inkSecondary = animateColorAsState(target.inkSecondary, animSpec, label = "inkSecondary").value,
-        accent = animateColorAsState(target.accent, animSpec, label = "accent").value,
-        onAccent = animateColorAsState(target.onAccent, animSpec, label = "onAccent").value,
-        accentSoft = animateColorAsState(target.accentSoft, animSpec, label = "accentSoft").value,
-        accentText = animateColorAsState(target.accentText, animSpec, label = "accentText").value
-    )
-
-    val materialScheme = if (isDark) {
-        darkColorScheme(
-            primary = animated.accent,
-            onPrimary = animated.onAccent,
-            primaryContainer = animated.accentSoft,
-            onPrimaryContainer = animated.accentText,
-            secondary = animated.surfaceTonal,
-            onSecondary = animated.inkPrimary,
-            background = animated.canvas,
-            onBackground = animated.inkPrimary,
-            surface = animated.surface,
-            onSurface = animated.inkPrimary,
-            surfaceVariant = animated.surfaceTonal,
-            onSurfaceVariant = animated.inkSecondary,
-            outline = animated.border,
-            outlineVariant = animated.borderSubtle,
-            error = animated.danger,
-            onError = Color.White
-        )
-    } else {
-        lightColorScheme(
-            primary = animated.accent,
-            onPrimary = animated.onAccent,
-            primaryContainer = animated.accentSoft,
-            onPrimaryContainer = animated.accentText,
-            secondary = animated.surfaceTonal,
-            onSecondary = animated.inkPrimary,
-            background = animated.canvas,
-            onBackground = animated.inkPrimary,
-            surface = animated.surface,
-            onSurface = animated.inkPrimary,
-            surfaceVariant = animated.surfaceTonal,
-            onSurfaceVariant = animated.inkSecondary,
-            outline = animated.border,
-            outlineVariant = animated.borderSubtle,
-            error = animated.danger,
-            onError = Color.White
+    val colors = remember(isDark, accentPalette) { buildKovaColors(isDark, accentPalette) }
+    val materialScheme = remember(colors) {
+        val base = if (isDark) darkColorScheme() else lightColorScheme()
+        base.copy(
+            secondaryContainer = colors.accentSoft,
+            onSecondaryContainer = colors.accentText,
+            tertiary = colors.warning,
+            tertiaryContainer = colors.warningSoft,
+            onTertiaryContainer = colors.warning,
+            surfaceTint = Color.Transparent,
+            surfaceContainerLowest = colors.canvas,
+            surfaceContainerLow = colors.surface,
+            surfaceContainer = colors.surface,
+            surfaceContainerHigh = colors.surfaceElevated,
+            surfaceContainerHighest = colors.surfaceTonal,
+            primary = colors.accent,
+            onPrimary = colors.onAccent,
+            primaryContainer = colors.accentSoft,
+            onPrimaryContainer = colors.accentText,
+            secondary = colors.accentText,
+            onSecondary = if (isDark) colors.canvas else Color.White,
+            background = colors.canvas,
+            onBackground = colors.inkPrimary,
+            surface = colors.surface,
+            onSurface = colors.inkPrimary,
+            surfaceVariant = colors.surfaceTonal,
+            onSurfaceVariant = colors.inkSecondary,
+            outline = colors.border,
+            outlineVariant = colors.borderSubtle,
+            error = colors.danger,
+            onError = if (isDark) colors.canvas else Color.White
         )
     }
 
-    CompositionLocalProvider(LocalKovaColors provides animated) {
+    CompositionLocalProvider(LocalKovaColors provides colors) {
         MaterialTheme(
             colorScheme = materialScheme,
             typography = KovaTypography,

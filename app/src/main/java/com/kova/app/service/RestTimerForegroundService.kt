@@ -1,5 +1,7 @@
 package com.kova.app.service
 
+import com.kova.app.tr
+import com.kova.app.appLocale
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -203,10 +205,10 @@ class RestTimerForegroundService : Service() {
         runCatching { notificationManager.deleteNotificationChannel(LEGACY_CHANNEL_ID) }
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Descanso activo",
+            tr("Rest timer", "Descanso activo"),
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "Cuenta atrás del descanso entre series"
+            description = tr("Countdown between sets", "Cuenta atrás del descanso entre series")
             setSound(null, null)
             enableVibration(false)
             enableLights(false)
@@ -225,7 +227,7 @@ class RestTimerForegroundService : Service() {
             state.remainingSeconds <= 3 -> "final:${state.remainingSeconds}"
             else -> "bucket:${elapsed / 5}"
         }
-        return "${state.isRunning}|${state.isFinished}|${state.endEpochMillis}|${state.totalSeconds}|${state.exerciseName}|${state.accentColorInt}|$progressKey"
+        return "${appLocale.language}|${state.isRunning}|${state.isFinished}|${state.endEpochMillis}|${state.totalSeconds}|${state.exerciseName}|${state.accentColorInt}|$progressKey"
     }
 
     private fun buildNotification(state: RestTimerState): Notification {
@@ -242,28 +244,28 @@ class RestTimerForegroundService : Service() {
         val elapsed = (total - state.remainingSeconds).coerceIn(0, total)
 
         val title = when {
-            state.isFinished -> "¡Descanso listo!"
+            state.isFinished -> tr("Rest complete!", "¡Descanso listo!")
             !state.isRunning -> {
                 if (state.exerciseName.isNotBlank()) {
-                    "Descanso en pausa · ${state.exerciseName}"
+                    tr("Rest paused · ${state.exerciseName}", "Descanso en pausa · ${state.exerciseName}")
                 } else {
-                    "Descanso en pausa"
+                    tr("Rest paused", "Descanso en pausa")
                 }
             }
-            state.exerciseName.isNotBlank() -> "Descanso · ${state.exerciseName}"
-            else -> "Descanso"
+            state.exerciseName.isNotBlank() -> tr("Rest · ${state.exerciseName}", "Descanso · ${state.exerciseName}")
+            else -> tr("Rest", "Descanso")
         }
 
         val text = when {
             state.isFinished -> {
                 if (state.exerciseName.isNotBlank()) {
-                    "Siguiente serie · ${state.exerciseName}"
+                    tr("Next set · ${state.exerciseName}", "Siguiente serie · ${state.exerciseName}")
                 } else {
-                    "Toca para volver a tu entreno"
+                    tr("Tap to return to your workout", "Toca para volver a tu entreno")
                 }
             }
-            !state.isRunning -> "${WeightFormatter.formatDuration(state.remainingSeconds.toLong())} restantes"
-            else -> "Descanso de ${WeightFormatter.formatDuration(total.toLong())}"
+            !state.isRunning -> tr("${WeightFormatter.formatDuration(state.remainingSeconds.toLong())} left", "${WeightFormatter.formatDuration(state.remainingSeconds.toLong())} restantes")
+            else -> tr("Rest for ${WeightFormatter.formatDuration(total.toLong())}", "Descanso de ${WeightFormatter.formatDuration(total.toLong())}")
         }
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
@@ -308,7 +310,7 @@ class RestTimerForegroundService : Service() {
 
                 builder.addAction(0, "-15s", actionPendingIntent(ACTION_ADJUST, -15, 1))
                 builder.addAction(0, "+15s", actionPendingIntent(ACTION_ADJUST, 15, 2))
-                builder.addAction(0, "Saltar", actionPendingIntent(ACTION_DISMISS, 0, 3))
+                builder.addAction(0, tr("Skip", "Saltar"), actionPendingIntent(ACTION_DISMISS, 0, 3))
             }
             else -> {
                 builder
@@ -329,9 +331,9 @@ class RestTimerForegroundService : Service() {
                     builder.setProgress(total, state.remainingSeconds.coerceAtLeast(0), false)
                 }
 
-                builder.addAction(0, "Reanudar", actionPendingIntent(ACTION_TOGGLE_PAUSE, 0, 4))
+                builder.addAction(0, tr("Resume", "Reanudar"), actionPendingIntent(ACTION_TOGGLE_PAUSE, 0, 4))
                 builder.addAction(0, "+15s", actionPendingIntent(ACTION_ADJUST, 15, 2))
-                builder.addAction(0, "Saltar", actionPendingIntent(ACTION_DISMISS, 0, 3))
+                builder.addAction(0, tr("Skip", "Saltar"), actionPendingIntent(ACTION_DISMISS, 0, 3))
             }
         }
 

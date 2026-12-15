@@ -1,8 +1,10 @@
 package com.kova.app.ui.components
 
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.foundation.progressSemantics
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -29,12 +31,10 @@ fun ProgressRing(
     strokeWidth: Dp = 8.dp,
     centerContent: @Composable BoxScope.() -> Unit = {}
 ) {
+    val fraction = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
     val animatedProgress by animateFloatAsState(
-        targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = spring(
-            dampingRatio = 0.82f,
-            stiffness = Spring.StiffnessLow
-        ),
+        targetValue = fraction,
+        animationSpec = tween(160),
         label = "ringProgress"
     )
 
@@ -42,7 +42,7 @@ fun ProgressRing(
         modifier = modifier.size(size),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(size)) {
+        Canvas(modifier = Modifier.size(size).progressSemantics(fraction)) {
             val strokePx = strokeWidth.toPx()
             val inset = strokePx / 2f
             val arcSize = Size(this.size.width - strokePx, this.size.height - strokePx)
@@ -58,16 +58,28 @@ fun ProgressRing(
                 style = Stroke(width = strokePx, cap = StrokeCap.Round)
             )
 
-            if (animatedProgress > 0.005f) {
+            val value = animatedProgress
+            if (value > 0f) {
                 drawArc(
                     color = ringColor,
                     startAngle = -90f,
-                    sweepAngle = 360f * animatedProgress,
+                    sweepAngle = 360f * value,
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
                     style = Stroke(width = strokePx, cap = StrokeCap.Round)
                 )
+                if (value < 1f && strokePx >= 5.dp.toPx()) {
+                    val angle = value * 2f * Math.PI.toFloat()
+                    drawCircle(
+                        color = trackColor,
+                        radius = strokePx * 0.22f,
+                        center = center + Offset(
+                            arcSize.width * sin(angle) / 2f,
+                            -arcSize.height * cos(angle) / 2f
+                        )
+                    )
+                }
             }
         }
         centerContent()

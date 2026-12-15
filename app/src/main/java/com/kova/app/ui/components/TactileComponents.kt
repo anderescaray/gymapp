@@ -1,9 +1,12 @@
 package com.kova.app.ui.components
 
+import com.kova.app.tr
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,7 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -51,7 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.kova.app.ui.theme.KovaTheme
 import com.kova.app.ui.theme.tabular
 
-fun parseHexColor(hex: String, fallback: Color = Color(0xFFC6F635)): Color {
+fun parseHexColor(hex: String, fallback: Color = Color(0xFF70F2CA)): Color {
     return runCatching {
         val cleaned = hex.removePrefix("#")
         val value = cleaned.toLong(16)
@@ -73,28 +76,27 @@ fun KovaCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && onClick != null) 0.985f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-        label = "cardScale"
-    )
-
     val shape = RoundedCornerShape(cornerRadius)
+    val action = if (onClick == null) Modifier else {
+        val interaction = remember { MutableInteractionSource() }
+        val pressed by interaction.collectIsPressedAsState()
+        val scale by animateFloatAsState(
+            if (pressed) 0.986f else 1f,
+            animationSpec = tween(if (pressed) 65 else 110),
+            label = "cardScale"
+        )
+        Modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }.clickable(
+            interactionSource = interaction,
+            indication = null,
+            role = Role.Button,
+            onClick = onClick
+        )
+    }
     Surface(
-        modifier = modifier
-            .scale(scale)
-            .clip(shape)
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = onClick
-                    )
-                } else Modifier
-            ),
+        modifier = modifier.then(action),
         shape = shape,
         color = containerColor,
         border = BorderStroke(1.dp, borderColor),
@@ -122,7 +124,7 @@ fun KovaPrimaryButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed && enabled) 0.97f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        animationSpec = tween(if (pressed) 65 else 110),
         label = "btnScale"
     )
 
@@ -131,10 +133,11 @@ fun KovaPrimaryButton(
 
     Surface(
         modifier = modifier
-            .scale(scale)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .defaultMinSize(minHeight = 52.dp)
-            .clip(RoundedCornerShape(100.dp))
+            .clip(RoundedCornerShape(17.dp))
             .clickable(
+                role = Role.Button,
                 enabled = enabled,
                 interactionSource = interactionSource,
                 indication = null
@@ -142,11 +145,11 @@ fun KovaPrimaryButton(
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             },
-        shape = RoundedCornerShape(100.dp),
+        shape = RoundedCornerShape(17.dp),
         color = bg
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -186,16 +189,17 @@ fun KovaSecondaryButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed && enabled) 0.97f else 1f,
-        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
+        animationSpec = tween(if (pressed) 65 else 110),
         label = "secBtnScale"
     )
 
     Surface(
         modifier = modifier
-            .scale(scale)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .defaultMinSize(minHeight = 48.dp)
-            .clip(RoundedCornerShape(100.dp))
+            .clip(RoundedCornerShape(17.dp))
             .clickable(
+                role = Role.Button,
                 enabled = enabled,
                 interactionSource = interactionSource,
                 indication = null
@@ -203,12 +207,12 @@ fun KovaSecondaryButton(
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             },
-        shape = RoundedCornerShape(100.dp),
+        shape = RoundedCornerShape(17.dp),
         color = containerColor,
         border = BorderStroke(1.dp, borderColor)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -245,6 +249,7 @@ fun KovaSectionHeader(
     ) {
         Text(
             text = title.uppercase(),
+            modifier = Modifier.weight(1f, fill = false),
             style = MaterialTheme.typography.labelSmall,
             color = KovaTheme.colors.inkSecondary
         )
@@ -312,17 +317,20 @@ fun <T> KovaSegmentedControl(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .selectableGroup()
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             options.forEach { item ->
                 val selected = item == selectedOption
                 val bg by animateColorAsState(
-                    targetValue = if (selected) colors.surface else Color.Transparent,
+                    targetValue = if (selected) colors.accentSoft else Color.Transparent,
+                    animationSpec = tween(115),
                     label = "segBg"
                 )
                 val fg by animateColorAsState(
-                    targetValue = if (selected) colors.inkPrimary else colors.inkSecondary,
+                    targetValue = if (selected) colors.accentText else colors.inkSecondary,
+                    animationSpec = tween(115),
                     label = "segFg"
                 )
                 Box(
@@ -337,13 +345,13 @@ fun <T> KovaSegmentedControl(
                                 shape = RoundedCornerShape(100.dp)
                             ) else Modifier
                         )
-                        .clickable {
+                        .selectable(selected = selected, role = Role.RadioButton) {
                             if (!selected) {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSelect(item)
                             }
                         }
-                        .padding(vertical = 9.dp, horizontal = 6.dp),
+                        .padding(vertical = 11.dp, horizontal = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -397,7 +405,7 @@ fun KovaStepper(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Remove,
-                    contentDescription = "Disminuir",
+                    contentDescription = tr("Decrease", "Disminuir"),
                     tint = if (canDec) colors.inkPrimary else colors.inkTertiary,
                     modifier = Modifier.size(18.dp)
                 )
@@ -424,7 +432,7 @@ fun KovaStepper(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
-                    contentDescription = "Aumentar",
+                    contentDescription = tr("Increase", "Aumentar"),
                     tint = if (canInc) colors.inkPrimary else colors.inkTertiary,
                     modifier = Modifier.size(18.dp)
                 )

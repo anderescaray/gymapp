@@ -44,10 +44,10 @@ private fun resolveAccentTokens(palette: AccentPalette, isDark: Boolean): Accent
     return if (isDark) {
         when (palette) {
             AccentPalette.VOLT -> AccentTokens(
-                accent = Color(0xFFC6F635),
-                onAccent = Color(0xFF0E1203),
-                accentSoft = Color(0xFF1F280B),
-                accentText = Color(0xFFC6F635)
+                accent = Color(0xFF70F2CA),
+                onAccent = Color(0xFF04271F),
+                accentSoft = Color(0xFF123C35),
+                accentText = Color(0xFF70F2CA)
             )
             AccentPalette.CORAL -> AccentTokens(
                 accent = Color(0xFFFF6B4A),
@@ -68,7 +68,7 @@ private fun resolveAccentTokens(palette: AccentPalette, isDark: Boolean): Accent
                 accentText = Color(0xFF4ADEA8)
             )
             AccentPalette.AMBER -> AccentTokens(
-                accent = Color(0xFFFBBF24),
+                accent = Color(0xFFFFC269),
                 onAccent = Color(0xFF231602),
                 accentSoft = Color(0xFF2C210B),
                 accentText = Color(0xFFFCD34D)
@@ -83,10 +83,10 @@ private fun resolveAccentTokens(palette: AccentPalette, isDark: Boolean): Accent
     } else {
         when (palette) {
             AccentPalette.VOLT -> AccentTokens(
-                accent = Color(0xFF15181C),
-                onAccent = Color(0xFFC6F635),
-                accentSoft = Color(0xFFEBF7C6),
-                accentText = Color(0xFF356B00)
+                accent = Color(0xFF006958),
+                onAccent = Color(0xFFFFFFFF),
+                accentSoft = Color(0xFFD7F7EB),
+                accentText = Color(0xFF006452)
             )
             AccentPalette.CORAL -> AccentTokens(
                 accent = Color(0xFFD94426),
@@ -128,15 +128,15 @@ fun buildKovaColors(isDark: Boolean, palette: AccentPalette): KovaColors {
     return if (isDark) {
         KovaColors(
             isDark = true,
-            canvas = Color(0xFF0B0C0F),
-            surface = Color(0xFF15171C),
-            surfaceTonal = Color(0xFF1D2027),
-            surfaceElevated = Color(0xFF21252E),
-            border = Color(0xFF272B35),
-            borderSubtle = Color(0xFF1D2029),
-            inkPrimary = Color(0xFFF4F5F7),
-            inkSecondary = Color(0xFF9AA0AA),
-            inkTertiary = Color(0xFF636976),
+            canvas = Color(0xFF081315),
+            surface = Color(0xFF112023),
+            surfaceTonal = Color(0xFF192C30),
+            surfaceElevated = Color(0xFF20363A),
+            border = Color(0xFF2A4044),
+            borderSubtle = Color(0xFF1F3236),
+            inkPrimary = Color(0xFFF3FAF9),
+            inkSecondary = Color(0xFFB0C5C6),
+            inkTertiary = Color(0xFF8BA4A7),
             accent = accent.accent,
             onAccent = accent.onAccent,
             accentSoft = accent.accentSoft,
@@ -147,41 +147,41 @@ fun buildKovaColors(isDark: Boolean, palette: AccentPalette): KovaColors {
             danger = Color(0xFFF87171),
             dangerSoft = Color(0xFF31161A),
             dangerBorder = Color(0xFF5A252C),
-            warning = Color(0xFFFBBF24),
-            warningSoft = Color(0xFF2E220D),
-            warningBorder = Color(0xFF523C15),
-            islandBg = Color(0xFF0F1115),
-            islandSurface = Color(0xFF20242E),
+            warning = Color(0xFFFFC269),
+            warningSoft = Color(0xFF382B19),
+            warningBorder = Color(0xFF634725),
+            islandBg = Color(0xFF071112),
+            islandSurface = Color(0xFF193034),
             islandInk = Color(0xFFF5F6F8),
-            islandInkMuted = Color(0xFF9AA0AA)
+            islandInkMuted = Color(0xFFB0C5C6)
         )
     } else {
         KovaColors(
             isDark = false,
-            canvas = if (isRoseLight) Color(0xFFFCF6F8) else Color(0xFFF6F5F1),
+            canvas = if (isRoseLight) Color(0xFFFCF6F8) else Color(0xFFF2F7F6),
             surface = Color(0xFFFFFFFF),
-            surfaceTonal = if (isRoseLight) Color(0xFFF7ECF0) else Color(0xFFEFEDE7),
+            surfaceTonal = if (isRoseLight) Color(0xFFF7ECF0) else Color(0xFFE6EFED),
             surfaceElevated = Color(0xFFFFFFFF),
-            border = if (isRoseLight) Color(0xFFEEDCE3) else Color(0xFFE5E2D9),
-            borderSubtle = if (isRoseLight) Color(0xFFF5E7EC) else Color(0xFFEEECE5),
-            inkPrimary = Color(0xFF141518),
-            inkSecondary = Color(0xFF5E626B),
-            inkTertiary = Color(0xFF8C919B),
+            border = if (isRoseLight) Color(0xFFEEDCE3) else Color(0xFFD4E2DF),
+            borderSubtle = if (isRoseLight) Color(0xFFF5E7EC) else Color(0xFFE1ECEA),
+            inkPrimary = Color(0xFF0C2023),
+            inkSecondary = Color(0xFF40595B),
+            inkTertiary = Color(0xFF556D70),
             accent = accent.accent,
             onAccent = accent.onAccent,
             accentSoft = accent.accentSoft,
             accentText = accent.accentText,
-            success = Color(0xFF158A52),
+            success = Color(0xFF107544),
             successSoft = Color(0xFFE4F6EC),
             successBorder = Color(0xFFB8E6CE),
             danger = Color(0xFFD63B48),
             dangerSoft = Color(0xFFFDEBED),
             dangerBorder = Color(0xFFF5C1C7),
-            warning = Color(0xFFC27200),
+            warning = Color(0xFF925200),
             warningSoft = Color(0xFFFEF3DF),
             warningBorder = Color(0xFFF3D5A0),
-            islandBg = Color(0xFF121419),
-            islandSurface = Color(0xFF232731),
+            islandBg = Color(0xFF081315),
+            islandSurface = Color(0xFF192C30),
             islandInk = Color(0xFFF5F6F8),
             islandInkMuted = Color(0xFFA0A6B1)
         )

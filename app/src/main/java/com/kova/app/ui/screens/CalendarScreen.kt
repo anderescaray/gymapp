@@ -1,5 +1,6 @@
 package com.kova.app.ui.screens
 
+import com.kova.app.tr
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -68,10 +69,10 @@ import com.kova.app.ui.theme.tabular
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.util.Locale
+import com.kova.app.appLocale
 
-private val monthHeaderFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.forLanguageTag("es-ES"))
-private val dayDetailFormatter = DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", Locale.forLanguageTag("es-ES"))
+private val monthHeaderFormatter get() = DateTimeFormatter.ofPattern("MMMM yyyy", appLocale)
+private val dayDetailFormatter get() = DateTimeFormatter.ofPattern(tr("EEEE, MMMM d", "EEEE, d 'de' MMMM"), appLocale)
 
 @Composable
 fun CalendarScreen(
@@ -100,15 +101,19 @@ fun CalendarScreen(
             today = today
         )
     }
-    val monthWorkouts = remember(displayedMonth, finishedSessions) {
-        CalendarEvaluator.countWorkoutsInMonth(displayedMonth, finishedSessions)
+    val monthly = remember(displayedMonth, finishedSessions) {
+        finishedSessions.filter { YearMonth.from(it.date) == displayedMonth }
     }
-    // Count ISO weeks whose majority (Thursday) belongs to displayedMonth so adjacent months don't double-count
-    val primaryWeeksInMonth = remember(weeks, displayedMonth) {
-        weeks.filter { YearMonth.from(it.weekStart.plusDays(3)) == displayedMonth }
+    val trainedDays = remember(monthly) { monthly.distinctBy { it.dateEpochDay }.size }
+    val minutes = remember(monthly) {
+        monthly.sumOf {
+            ((it.finishedAtEpochMillis ?: it.startedAtEpochMillis) - it.startedAtEpochMillis).coerceAtLeast(0L)
+        } / 60_000L
     }
-    val metWeeksInMonth = remember(primaryWeeksInMonth) { primaryWeeksInMonth.count { it.status == WeekStatus.MET } }
-    val missedWeeksInMonth = remember(primaryWeeksInMonth) { primaryWeeksInMonth.count { it.status == WeekStatus.MISSED } }
+    val distribution = remember(monthly) {
+        monthly.groupBy { it.routineDayNameSnapshot to it.routineColorHexSnapshot }
+            .entries.sortedByDescending { it.value.size }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -125,14 +130,14 @@ fun CalendarScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text(
-                        text = "CONSTANCIA",
+                        text = tr("CONSISTENCY", "CONSTANCIA"),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.inkSecondary
                     )
                     Text(
-                        text = "Calendario",
+                        text = tr("Calendar", "Calendario"),
                         style = MaterialTheme.typography.displayLarge,
                         color = colors.inkPrimary
                     )
@@ -155,7 +160,7 @@ fun CalendarScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "${uiState.weeklyStreak} sem.",
+                            text = tr("${uiState.weeklyStreak} wk", "${uiState.weeklyStreak} sem."),
                             style = MaterialTheme.typography.labelLarge.tabular(),
                             color = colors.inkPrimary
                         )
@@ -164,34 +169,7 @@ fun CalendarScreen(
             }
         }
 
-        // Month KPI Strip
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                CalendarStatChip(
-                    value = "$monthWorkouts",
-                    label = "Días este mes",
-                    tint = colors.inkPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-                CalendarStatChip(
-                    value = "$metWeeksInMonth",
-                    label = "Sem. cumplidas",
-                    tint = colors.success,
-                    modifier = Modifier.weight(1f)
-                )
-                CalendarStatChip(
-                    value = "$missedWeeksInMonth",
-                    label = "Sin objetivo",
-                    tint = if (missedWeeksInMonth > 0) colors.danger else colors.inkTertiary,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        // Main Calendar Card with Green / Red Weekly Bands
+        // Month summary and weekly goals
         item {
             KovaCard(contentPadding = PaddingValues(16.dp)) {
                 // Month Navigation Row
@@ -202,7 +180,7 @@ fun CalendarScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(44.dp)
                             .clip(CircleShape)
                             .background(colors.surfaceTonal)
                             .clickable { displayedMonth = displayedMonth.minusMonths(1) },
@@ -210,20 +188,21 @@ fun CalendarScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                            contentDescription = "Mes anterior",
+                            contentDescription = tr("Previous month", "Mes anterior"),
                             tint = colors.inkPrimary
                         )
                     }
 
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
+                            textAlign = TextAlign.Center,
                             text = displayedMonth.format(monthHeaderFormatter).replaceFirstChar { it.uppercase() },
                             style = MaterialTheme.typography.titleLarge,
                             color = colors.inkPrimary
                         )
                         if (displayedMonth != YearMonth.from(today)) {
                             Text(
-                                text = "Volver a hoy",
+                                text = tr("Back to today", "Volver a hoy"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.accentText,
                                 modifier = Modifier
@@ -235,7 +214,7 @@ fun CalendarScreen(
 
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(44.dp)
                             .clip(CircleShape)
                             .background(colors.surfaceTonal)
                             .clickable { displayedMonth = displayedMonth.plusMonths(1) },
@@ -243,7 +222,7 @@ fun CalendarScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = "Mes siguiente",
+                            contentDescription = tr("Next month", "Mes siguiente"),
                             tint = colors.inkPrimary
                         )
                     }
@@ -251,6 +230,15 @@ fun CalendarScreen(
 
                 Spacer(Modifier.height(16.dp))
 
+                Row(Modifier.fillMaxWidth()) {
+                    CalendarStatChip("$trainedDays", tr("Days", "Días"), colors.accentText, Modifier.weight(1f))
+                    CalendarStatChip("${monthly.size}", tr("Sessions", "Sesiones"), colors.inkPrimary, Modifier.weight(1f))
+                    CalendarStatChip(
+                        if (minutes < 60) "$minutes min" else "${minutes / 60}h ${minutes % 60}m",
+                        tr("Time", "Tiempo"), colors.inkPrimary, Modifier.weight(1.35f)
+                    )
+                }
+                Spacer(Modifier.height(18.dp))
                 // Weekday Column Headers + Weekly Status Column
                 Row(
                     modifier = Modifier
@@ -258,7 +246,7 @@ fun CalendarScreen(
                         .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    listOf("L", "M", "X", "J", "V", "S", "D").forEach { d ->
+                    tr("MTWTFSS", "LMXJVSD").map { it.toString() }.forEach { d ->
                         Text(
                             text = d,
                             style = MaterialTheme.typography.labelSmall,
@@ -268,7 +256,7 @@ fun CalendarScreen(
                         )
                     }
                     Text(
-                        text = "OBJ",
+                        text = tr("GOAL", "OBJ"),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.inkTertiary,
                         textAlign = TextAlign.Center,
@@ -298,9 +286,29 @@ fun CalendarScreen(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LegendDot(color = colors.success, label = "Cumplida")
-                    LegendDot(color = colors.danger, label = "Sin objetivo")
-                    LegendDot(color = colors.accentText, label = "En curso")
+                    LegendDot(color = colors.success, label = tr("Met", "Cumplida"))
+                    LegendDot(color = colors.warning, label = tr("Missed", "No lograda"))
+                    LegendDot(color = colors.accentText, label = tr("Ongoing", "En curso"))
+                }
+            }
+        }
+
+        if (distribution.isNotEmpty()) item {
+            KovaCard(contentPadding = PaddingValues(18.dp)) {
+                Text(tr("Sessions by routine", "Sesiones por rutina"), style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth().clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    distribution.forEach { (routine, sessions) ->
+                        Box(Modifier.weight(sessions.size.toFloat()).height(10.dp).background(parseHexColor(routine.second)))
+                    }
+                }
+                distribution.forEach { (routine, sessions) ->
+                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(9.dp).clip(CircleShape).background(parseHexColor(routine.second)))
+                        Text(routine.first, modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                            style = MaterialTheme.typography.bodyMedium, color = colors.inkPrimary)
+                        Text("${sessions.size}", style = MaterialTheme.typography.titleSmall.tabular(), color = colors.inkPrimary)
+                    }
                 }
             }
         }
@@ -315,12 +323,12 @@ fun CalendarScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Objetivo semanal",
+                            text = tr("Weekly goal", "Objetivo semanal"),
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.inkPrimary
                         )
                         Text(
-                            text = "Mínimo de días por semana (lunes a domingo)",
+                            text = tr("Minimum days per week (Monday to Sunday)", "Mínimo de días por semana (lunes a domingo)"),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.inkSecondary
                         )
@@ -364,29 +372,17 @@ private fun CalendarWeekBandRow(
     onTapDay: (CalendarDayCell) -> Unit
 ) {
     val colors = KovaTheme.colors
-    val bandBg = when (week.status) {
-        WeekStatus.MET -> colors.successSoft
-        WeekStatus.MISSED -> colors.dangerSoft
-        WeekStatus.IN_PROGRESS -> if (week.isMathematicallyMissed) colors.warningSoft else colors.surfaceTonal.copy(alpha = 0.65f)
-        WeekStatus.BEFORE_TRACKING, WeekStatus.FUTURE -> Color.Transparent
-    }
-    val bandBorder = when (week.status) {
-        WeekStatus.MET -> colors.successBorder
-        WeekStatus.MISSED -> colors.dangerBorder
-        WeekStatus.IN_PROGRESS -> if (week.isMathematicallyMissed) colors.warningBorder else colors.borderSubtle
-        WeekStatus.BEFORE_TRACKING, WeekStatus.FUTURE -> Color.Transparent
-    }
+    val bandBg = if (week.days.any { it.isToday }) colors.accentSoft else Color.Transparent
     val badgeColor = when (week.status) {
         WeekStatus.MET -> colors.success
-        WeekStatus.MISSED -> colors.danger
-        WeekStatus.IN_PROGRESS -> if (week.isMathematicallyMissed) colors.warning else colors.inkSecondary
+        WeekStatus.MISSED -> colors.warning
+        WeekStatus.IN_PROGRESS -> colors.accentText
         WeekStatus.BEFORE_TRACKING, WeekStatus.FUTURE -> colors.inkTertiary
     }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = bandBg,
-        border = if (bandBorder != Color.Transparent) BorderStroke(1.dp, bandBorder) else null,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -413,7 +409,7 @@ private fun CalendarWeekBandRow(
                             .clip(CircleShape)
                             .background(
                                 when {
-                                    cell.hasWorkout -> colors.success
+                                    cell.hasWorkout -> colors.accent
                                     cell.isToday -> colors.accentSoft
                                     else -> Color.Transparent
                                 }
@@ -433,7 +429,7 @@ private fun CalendarWeekBandRow(
                                 fontWeight = if (cell.hasWorkout || cell.isToday) FontWeight.Bold else FontWeight.Medium
                             ),
                             color = when {
-                                cell.hasWorkout -> Color.White
+                                cell.hasWorkout -> colors.onAccent
                                 cell.isToday -> colors.accentText
                                 else -> colors.inkPrimary
                             }
@@ -481,28 +477,9 @@ private fun CalendarStatChip(
     modifier: Modifier = Modifier
 ) {
     val colors = KovaTheme.colors
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.border)
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 13.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineSmall.tabular().copy(fontWeight = FontWeight.Bold),
-                color = tint
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.inkSecondary,
-                maxLines = 1
-            )
-        }
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleLarge.tabular(), color = tint)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
     }
 }
 
@@ -584,6 +561,7 @@ private fun CalendarDayDetailSheet(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Box(
@@ -616,7 +594,7 @@ private fun CalendarDayDetailSheet(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = "Eliminar sesión",
+                                        contentDescription = tr("Delete workout", "Eliminar sesión"),
                                         tint = colors.inkTertiary,
                                         modifier = Modifier.size(17.dp)
                                     )
@@ -625,7 +603,7 @@ private fun CalendarDayDetailSheet(
                         }
 
                         Text(
-                            text = "$durationMin min · ${sets.size} series · ${WeightFormatter.formatVolume(totalVol, unit)}",
+                            text = "$durationMin min · ${sets.size} " + tr("sets", "series") + " · ${WeightFormatter.formatVolume(totalVol, unit)}",
                             style = MaterialTheme.typography.bodySmall.tabular(),
                             color = colors.inkSecondary
                         )
@@ -663,10 +641,10 @@ private fun CalendarDayDetailSheet(
         AlertDialog(
             onDismissRequest = { sessionPendingDelete = null },
             containerColor = colors.surface,
-            title = { Text("¿Eliminar esta sesión?", color = colors.inkPrimary) },
+            title = { Text(tr("Delete this workout?", "¿Eliminar esta sesión?"), color = colors.inkPrimary) },
             text = {
                 Text(
-                    "Se eliminará el registro de ${target.routineDayNameSnapshot} de este día.",
+                    tr("This will remove the ${target.routineDayNameSnapshot} workout from this day.", "Se eliminará el registro de ${target.routineDayNameSnapshot} de este día."),
                     color = colors.inkSecondary
                 )
             },
@@ -676,12 +654,12 @@ private fun CalendarDayDetailSheet(
                     sessionPendingDelete = null
                     onDeleteSession(id)
                 }) {
-                    Text("Eliminar", color = colors.danger, fontWeight = FontWeight.Bold)
+                    Text(tr("Delete", "Eliminar"), color = colors.danger, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { sessionPendingDelete = null }) {
-                    Text("Cancelar", color = colors.inkSecondary)
+                    Text(tr("Cancel", "Cancelar"), color = colors.inkSecondary)
                 }
             }
         )

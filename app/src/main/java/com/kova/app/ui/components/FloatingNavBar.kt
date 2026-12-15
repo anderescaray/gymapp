@@ -1,9 +1,19 @@
 package com.kova.app.ui.components
 
+import com.kova.app.tr
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -37,11 +46,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kova.app.ui.theme.KovaTheme
 
-enum class BottomTab(val route: String, val label: String, val icon: ImageVector) {
-    TODAY("today", "Hoy", Icons.Rounded.Home),
-    ROUTINES("routines", "Rutinas", Icons.Rounded.FitnessCenter),
-    CALENDAR("calendar", "Calendario", Icons.Rounded.CalendarMonth),
-    SETTINGS("settings", "Ajustes", Icons.Rounded.Tune)
+enum class BottomTab(val route: String, private val en: String, private val es: String, val icon: ImageVector) {
+    TODAY("today", "Today", "Hoy", Icons.Rounded.Home),
+    ROUTINES("routines", "Routines", "Rutinas", Icons.Rounded.FitnessCenter),
+    CALENDAR("calendar", "Calendar", "Calendario", Icons.Rounded.CalendarMonth),
+    SETTINGS("settings", "Settings", "Ajustes", Icons.Rounded.Tune);
+
+    val label: String get() = tr(en, es)
 }
 
 @Composable
@@ -57,44 +68,58 @@ fun FloatingNavBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(30.dp),
-            color = colors.surface.copy(alpha = if (colors.isDark) 0.94f else 0.96f),
+            shape = RoundedCornerShape(25.dp),
+            color = colors.surface,
             border = BorderStroke(1.dp, colors.border),
-            shadowElevation = if (colors.isDark) 12.dp else 8.dp
+            shadowElevation = 5.dp
         ) {
+            val index = BottomTab.entries.indexOfFirst { it.route == currentRoute }
+            val position by animateFloatAsState(
+                targetValue = index.coerceAtLeast(0).toFloat(),
+                animationSpec = tween(150),
+                label = "tabPosition"
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                    .padding(6.dp)
+                    .selectableGroup()
+                    .drawBehind {
+                        if (index < 0) return@drawBehind
+                        val count = BottomTab.entries.size
+                        val gap = 4.dp.toPx()
+                        val width = (size.width - gap * (count - 1)) / count
+                        val slot = if (layoutDirection == LayoutDirection.Ltr) position else count - 1 - position
+                        drawRoundRect(
+                            color = colors.accentSoft,
+                            topLeft = Offset(slot * (width + gap), 0f),
+                            size = Size(width, size.height),
+                            cornerRadius = CornerRadius(19.dp.toPx())
+                        )
+                    },
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BottomTab.entries.forEach { tab ->
                     val selected = currentRoute == tab.route
-                    val pillBg by animateColorAsState(
-                        targetValue = if (selected) colors.accentSoft else Color.Transparent,
-                        label = "navPillBg"
-                    )
-                    val iconTint by animateColorAsState(
-                        targetValue = if (selected) colors.accentText else colors.inkTertiary,
-                        label = "navIconTint"
-                    )
-                    val textTint by animateColorAsState(
-                        targetValue = if (selected) colors.inkPrimary else colors.inkTertiary,
-                        label = "navTextTint"
+                    val tint by animateColorAsState(
+                        targetValue = if (selected) colors.accentText else colors.inkSecondary,
+                        animationSpec = tween(110),
+                        label = "navTint"
                     )
 
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(22.dp))
-                            .background(pillBg)
-                            .clickable(
+                            .selectable(
+                                selected = selected,
+                                role = Role.Tab,
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
                             ) {
@@ -103,14 +128,14 @@ fun FloatingNavBar(
                                     onNavigate(tab)
                                 }
                             }
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                            .padding(vertical = 8.dp, horizontal = 1.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Icon(
                             imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = iconTint,
+                            contentDescription = null,
+                            tint = tint,
                             modifier = Modifier.size(21.dp)
                         )
                         Text(
@@ -118,7 +143,8 @@ fun FloatingNavBar(
                             style = MaterialTheme.typography.bodySmall.copy(
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                             ),
-                            color = textTint,
+                            color = tint,
+                            overflow = TextOverflow.Ellipsis,
                             maxLines = 1
                         )
                     }

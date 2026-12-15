@@ -1,5 +1,6 @@
 package com.kova.app.ui.components
 
+import com.kova.app.tr
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -98,7 +99,7 @@ fun RoutineDayEditorSheet(
                 .padding(bottom = 24.dp)
         ) {
             Text(
-                text = if (existing == null) "Nuevo día" else "Editar día",
+                text = if (existing == null) tr("New day", "Nuevo día") else tr("Edit day", "Editar día"),
                 style = MaterialTheme.typography.headlineSmall,
                 color = colors.inkPrimary
             )
@@ -108,8 +109,8 @@ fun RoutineDayEditorSheet(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Nombre") },
-                placeholder = { Text("Ej. Push, Pull, Leg, Brazos...") },
+                label = { Text(tr("Name", "Nombre")) },
+                placeholder = { Text(tr("E.g. Push, Pull, Legs, Arms…", "Ej. Push, Pull, Leg, Brazos...")) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 shape = RoundedCornerShape(16.dp),
@@ -129,7 +130,7 @@ fun RoutineDayEditorSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Objetivo de ejercicios",
+                    text = tr("Exercise goal", "Objetivo de ejercicios"),
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.inkPrimary
                 )
@@ -144,7 +145,7 @@ fun RoutineDayEditorSheet(
             Spacer(Modifier.height(18.dp))
 
             Text(
-                text = "Orden habitual (Siguiente día)",
+                text = tr("Regular rotation (Next day)", "Orden habitual (Siguiente día)"),
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.inkPrimary
             )
@@ -152,15 +153,15 @@ fun RoutineDayEditorSheet(
             KovaSegmentedControl(
                 options = listOf(true, false),
                 selectedOption = includeInRotation,
-                labelProvider = { if (it) "En rotación" else "Día extra" },
+                labelProvider = { if (it) tr("In rotation", "En rotación") else tr("Extra day", "Día extra") },
                 onSelect = { includeInRotation = it }
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 text = if (includeInRotation) {
-                    "Forma parte de tu ciclo habitual sugerido en Hoy (p. ej. Push → Pull → Leg)."
+                    tr("Part of the regular cycle suggested in Today (e.g. Push → Pull → Legs).", "Forma parte de tu ciclo habitual sugerido en Hoy (p. ej. Push → Pull → Leg).")
                 } else {
-                    "Día ocasional (p. ej. solo brazo): no altera tu ciclo habitual, pero podrás elegirlo cuando quieras."
+                    tr("Pick this day anytime (e.g. Arms only) without changing your regular cycle.", "Día ocasional (p. ej. solo brazo): no altera tu ciclo habitual, pero podrás elegirlo cuando quieras.")
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.inkSecondary
@@ -208,7 +209,7 @@ fun RoutineDayEditorSheet(
             Spacer(Modifier.height(24.dp))
 
             KovaPrimaryButton(
-                text = if (existing == null) "Crear día" else "Guardar",
+                text = if (existing == null) tr("Create day", "Crear día") else tr("Save", "Guardar"),
                 enabled = name.trim().isNotEmpty(),
                 onClick = { onSave(name.trim(), colorHex, targetCount, includeInRotation) },
                 modifier = Modifier.fillMaxWidth()
@@ -275,7 +276,7 @@ fun ExerciseEditorSheet(
                 .padding(bottom = 24.dp)
         ) {
             Text(
-                text = if (existing == null) "Nuevo ejercicio" else "Editar ejercicio",
+                text = if (existing == null) tr("New exercise", "Nuevo ejercicio") else tr("Edit exercise", "Editar ejercicio"),
                 style = MaterialTheme.typography.headlineSmall,
                 color = colors.inkPrimary
             )
@@ -284,8 +285,8 @@ fun ExerciseEditorSheet(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Nombre") },
-                placeholder = { Text("Ej. Press banca") },
+                label = { Text(tr("Name", "Nombre")) },
+                placeholder = { Text(tr("E.g. Bench press", "Ej. Press banca")) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 shape = RoundedCornerShape(16.dp),
@@ -302,7 +303,7 @@ fun ExerciseEditorSheet(
                 Spacer(Modifier.height(10.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "¿Es el mismo que en otro día? Toca para unir gráfica:",
+                        text = tr("Same exercise on another day? Tap to link charts.", "¿Es el mismo que en otro día? Toca para unir gráfica:"),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.accentText
                     )
@@ -384,14 +385,14 @@ fun ExerciseEditorSheet(
                                 )
                                 Column {
                                     Text(
-                                        text = "Unido con ${chosen.representativeExercise.name}",
+                                        text = tr("Linked to ${chosen.representativeExercise.name}", "Unido con ${chosen.representativeExercise.name}"),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = colors.inkPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "Comparte gráfica y pesos con ${chosen.routines.joinToString(" · ") { it.name }}",
+                                        text = tr("Shares chart and weights with ", "Comparte gráfica y pesos con ") + chosen.routines.joinToString(" · ") { it.name },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.inkSecondary,
                                         maxLines = 1,
@@ -409,7 +410,7 @@ fun ExerciseEditorSheet(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Quitar unión",
+                                    contentDescription = tr("Unlink", "Quitar unión"),
                                     tint = colors.inkSecondary,
                                     modifier = Modifier.size(15.dp)
                                 )
@@ -444,7 +445,7 @@ fun ExerciseEditorSheet(
                                         modifier = Modifier.size(17.dp)
                                     )
                                     Text(
-                                        text = "Usar ejercicio de otra rutina (misma gráfica)",
+                                        text = tr("Use an exercise from another routine (shared chart)", "Usar ejercicio de otra rutina (misma gráfica)"),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = colors.inkPrimary
                                     )
@@ -469,7 +470,7 @@ fun ExerciseEditorSheet(
                                     linkCandidates.forEach { opt ->
                                         LinkableOptionRow(
                                             option = opt,
-                                            actionLabel = "Usar",
+                                            actionLabel = tr("Use", "Usar"),
                                             onClick = {
                                                 selectedLinkOption = opt
                                                 if (name.isBlank()) {
@@ -495,7 +496,7 @@ fun ExerciseEditorSheet(
             KovaSegmentedControl(
                 options = listOf(true, false),
                 selectedOption = isMandatory,
-                labelProvider = { if (it) "Obligatorio" else "Opcional" },
+                labelProvider = { if (it) tr("Required", "Obligatorio") else tr("Optional", "Opcional") },
                 onSelect = { isMandatory = it }
             )
 
@@ -507,7 +508,7 @@ fun ExerciseEditorSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Descanso",
+                    text = tr("Rest", "Descanso"),
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.inkPrimary
                 )
@@ -559,14 +560,14 @@ fun ExerciseEditorSheet(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = if (linkedPeers.isNotEmpty()) "Unido con otras rutinas" else "Unir con otra rutina",
+                                    text = if (linkedPeers.isNotEmpty()) tr("Linked to other routines", "Unido con otras rutinas") else tr("Link to another routine", "Unir con otra rutina"),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = colors.inkPrimary
                                 )
                             }
                             if (linkedPeers.isNotEmpty() && onUnlinkExisting != null) {
                                 Text(
-                                    text = "Desvincular",
+                                    text = tr("Unlink", "Desvincular"),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.danger,
                                     modifier = Modifier
@@ -596,7 +597,7 @@ fun ExerciseEditorSheet(
                             }
                         } else {
                             Text(
-                                text = "Únelo si entrenas este mismo ejercicio en otro día para unificar su gráfica y pesos.",
+                                text = tr("Link the same exercise across days to share its chart and weights.", "Únelo si entrenas este mismo ejercicio en otro día para unificar su gráfica y pesos."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.inkSecondary
                             )
@@ -614,7 +615,7 @@ fun ExerciseEditorSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (linkedPeers.isEmpty()) "Elegir ejercicio para unir" else "+ Unir con otro día",
+                                    text = if (linkedPeers.isEmpty()) tr("Choose exercise to link", "Elegir ejercicio para unir") else tr("+ Link another day", "+ Unir con otro día"),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.accentText
                                 )
@@ -636,7 +637,7 @@ fun ExerciseEditorSheet(
                                     linkCandidates.forEach { opt ->
                                         LinkableOptionRow(
                                             option = opt,
-                                            actionLabel = "Unir",
+                                            actionLabel = tr("Link", "Unir"),
                                             onClick = {
                                                 onLinkExistingWith(opt.representativeExercise.id)
                                                 onDismiss()
@@ -653,7 +654,7 @@ fun ExerciseEditorSheet(
             Spacer(Modifier.height(24.dp))
 
             KovaPrimaryButton(
-                text = if (existing == null) "Añadir ejercicio" else "Guardar",
+                text = if (existing == null) tr("Add exercise", "Añadir ejercicio") else tr("Save", "Guardar"),
                 enabled = name.trim().isNotEmpty(),
                 onClick = {
                     onSave(
@@ -708,12 +709,12 @@ fun LinkExercisePickerSheet(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Unir «$sourceExerciseName»",
+                    text = tr("Link “$sourceExerciseName”", "Unir «$sourceExerciseName»"),
                     style = MaterialTheme.typography.headlineSmall,
                     color = colors.inkPrimary
                 )
                 Text(
-                    text = "Se unificarán gráficas, récords (PR) y últimos pesos entre ambos días. Podrás desvincularlo cuando quieras sin perder datos.",
+                    text = tr("Both days will share charts, personal records and recent weights. You can unlink them anytime without losing data.", "Se unificarán gráficas, récords (PR) y últimos pesos entre ambos días. Podrás desvincularlo cuando quieras sin perder datos."),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.inkSecondary
                 )
@@ -723,7 +724,7 @@ fun LinkExercisePickerSheet(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Buscar ejercicio o día...") },
+                    placeholder = { Text(tr("Search exercises or days…", "Buscar ejercicio o día...")) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.Search,
@@ -749,9 +750,9 @@ fun LinkExercisePickerSheet(
                 ) {
                     Text(
                         text = if (options.isEmpty()) {
-                            "No hay otros ejercicios disponibles en otras rutinas para unir."
+                            tr("No exercises available to link from other routines.", "No hay otros ejercicios disponibles en otras rutinas para unir.")
                         } else {
-                            "Ningún ejercicio coincide con «$searchQuery»."
+                            tr("No exercises match “$searchQuery”.", "Ningún ejercicio coincide con «$searchQuery».")
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.inkSecondary,
@@ -769,7 +770,7 @@ fun LinkExercisePickerSheet(
                     filtered.forEach { option ->
                         LinkableOptionRow(
                             option = option,
-                            actionLabel = "Unir",
+                            actionLabel = tr("Link", "Unir"),
                             onClick = { onSelect(option.representativeExercise.id) }
                         )
                     }
@@ -781,7 +782,7 @@ fun LinkExercisePickerSheet(
                 contentAlignment = Alignment.Center
             ) {
                 TextButton(onClick = onDismiss) {
-                    Text("Cancelar", color = colors.inkSecondary)
+                    Text(tr("Cancel", "Cancelar"), color = colors.inkSecondary)
                 }
             }
         }
