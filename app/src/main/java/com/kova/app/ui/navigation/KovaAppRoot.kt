@@ -176,7 +176,9 @@ fun KovaAppRoot(
                     },
                     onOpenRoutineDetail = { id ->
                         navController.navigate(Routes.routineDetail(id))
-                    }
+                    },
+                    onSaveBodyWeight = { viewModel.saveBodyWeight(it) },
+                    onDeleteBodyWeight = { viewModel.deleteBodyWeight(it) }
                 )
             }
 

@@ -1,14 +1,11 @@
 package com.kova.app.ui.screens
 
 import com.kova.app.tr
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,7 +16,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -61,7 +57,6 @@ import androidx.compose.ui.unit.dp
 import com.kova.app.domain.logic.LinkableExerciseOption
 import com.kova.app.domain.model.Exercise
 import com.kova.app.domain.model.ExerciseAnalytics
-import com.kova.app.domain.model.ProgressTrend
 import com.kova.app.domain.model.RoutineDay
 import com.kova.app.domain.model.RoutineWithExercises
 import com.kova.app.ui.components.ExerciseEditorSheet
@@ -69,7 +64,6 @@ import com.kova.app.ui.components.KovaCard
 import com.kova.app.ui.components.KovaPrimaryButton
 import com.kova.app.ui.components.KovaSecondaryButton
 import com.kova.app.ui.components.KovaSectionHeader
-import com.kova.app.ui.components.KovaStatusPill
 import com.kova.app.ui.components.KovaStepper
 import com.kova.app.ui.components.RoutineDayEditorSheet
 import com.kova.app.ui.components.parseHexColor
@@ -171,7 +165,7 @@ fun RoutinesScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = tr("Add days like Push, Pull or Legs and set up required and optional exercises.", "Añade días como Push, Pull o Leg y configura tus ejercicios obligatorios y opcionales."),
+                        text = tr("Add days like Push, Pull or Legs and fill them with exercises.", "Añade días como Push, Pull o Leg y ponles ejercicios."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.inkSecondary
                     )
@@ -213,7 +207,7 @@ fun RoutinesScreen(
             if (rotationRoutines.isNotEmpty()) {
                 item {
                     KovaSectionHeader(
-                        title = tr("Rotation (${rotationRoutines.size})", "Rotación habitual (${rotationRoutines.size})"),
+                        title = tr("Rotation", "Rotación habitual"),
                         trailing = {
                             if (rotationRoutines.size >= 2 && term.isEmpty()) {
                                 Surface(
@@ -241,12 +235,6 @@ fun RoutinesScreen(
                                         )
                                     }
                                 }
-                            } else if (term.isEmpty()) {
-                                Text(
-                                    text = tr("Cycle order", "Orden del ciclo"),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.inkTertiary
-                                )
                             }
                         }
                     )
@@ -255,7 +243,6 @@ fun RoutinesScreen(
                     RoutineSummaryCard(
                         wrapper = wrapper,
                         searchTerm = term,
-                        rotationOrderNumber = if (rotationRoutines.size > 1 && term.isEmpty()) idx + 1 else null,
                         isReordering = isReordering,
                         canMoveUp = idx > 0,
                         canMoveDown = idx < rotationRoutines.lastIndex,
@@ -271,21 +258,13 @@ fun RoutinesScreen(
             if (extraRoutines.isNotEmpty()) {
                 item {
                     KovaSectionHeader(
-                        title = tr("Extra days (${extraRoutines.size})", "Días extras (${extraRoutines.size})"),
-                        trailing = {
-                            Text(
-                                text = tr("Outside the rotation", "Fuera del ciclo habitual"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.inkTertiary
-                            )
-                        }
+                        title = tr("Extra days", "Días extra")
                     )
                 }
                 items(extraRoutines, key = { it.routine.id }) { wrapper ->
                     RoutineSummaryCard(
                         wrapper = wrapper,
                         searchTerm = term,
-                        rotationOrderNumber = null,
                         isReordering = false,
                         canMoveUp = false,
                         canMoveDown = false,
@@ -316,7 +295,6 @@ fun RoutinesScreen(
 private fun RoutineSummaryCard(
     searchTerm: String,
     wrapper: RoutineWithExercises,
-    rotationOrderNumber: Int?,
     isReordering: Boolean,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
@@ -329,9 +307,6 @@ private fun RoutineSummaryCard(
     val colors = KovaTheme.colors
     val routine = wrapper.routine
     val active = remember(wrapper) { wrapper.activeExercises }
-    val mandatory = active.count { it.isMandatory }
-    val optional = active.size - mandatory
-    val target = maxOf(routine.targetExerciseCount, mandatory)
     val dotColor = parseHexColor(routine.colorHex)
 
     KovaCard(
@@ -349,28 +324,12 @@ private fun RoutineSummaryCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                if (rotationOrderNumber != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(dotColor.copy(alpha = 0.22f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "$rotationOrderNumber",
-                            style = MaterialTheme.typography.labelMedium.tabular().copy(fontWeight = FontWeight.Bold),
-                            color = dotColor
-                        )
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(12.dp)
-                            .clip(CircleShape)
-                            .background(dotColor)
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
                 Text(
                     text = routine.name,
                     style = MaterialTheme.typography.headlineSmall,
@@ -457,56 +416,22 @@ private fun RoutineSummaryCard(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
-        val missing = (target - active.size).coerceAtLeast(0)
+        Spacer(Modifier.height(6.dp))
+        val matches = if (searchTerm.isEmpty()) emptyList()
+        else active.filter { it.name.contains(searchTerm, ignoreCase = true) }
         Text(
             text = when {
-                missing > 0 -> tr("Goal: $target · Add $missing more", "Objetivo $target · Faltan $missing por añadir")
-                target == mandatory -> tr("$mandatory required · $optional optional", "$mandatory obligatorios · $optional opcionales")
-                mandatory == 0 -> tr("Choose $target of $optional exercises", "Elige $target de $optional ejercicios")
-                else -> tr("$mandatory required + ${target - mandatory} of $optional optional", "$mandatory obligatorios + ${target - mandatory} de $optional opcionales")
+                matches.isNotEmpty() -> matches.joinToString(" · ") { it.name }
+                active.isEmpty() -> tr("No exercises yet", "Sin ejercicios todavía")
+                active.size == 1 -> tr("1 exercise", "1 ejercicio")
+                else -> tr("${active.size} exercises", "${active.size} ejercicios")
             },
-            color = if (missing > 0) colors.warning else colors.inkPrimary,
-            style = MaterialTheme.typography.labelLarge.tabular()
+            style = MaterialTheme.typography.bodyMedium.tabular(),
+            color = colors.inkSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 22.dp)
         )
-        Spacer(Modifier.height(8.dp))
-        // Required exercises, choices needed and remaining alternatives.
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            val slots = maxOf(target, active.size)
-            if (slots in 1..24) {
-                repeat(slots) { index ->
-                    val tint = when {
-                        index >= active.size -> colors.warning
-                        index < mandatory -> dotColor
-                        index < target -> dotColor.copy(alpha = 0.55f)
-                        else -> colors.border
-                    }
-                    Box(Modifier.weight(1f).height(5.dp).background(tint, CircleShape))
-                }
-            }
-        }
-
-        if (active.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            val preview = remember(active, searchTerm) {
-                active.filter { it.name.contains(searchTerm, ignoreCase = true) }.ifEmpty { active }
-            }
-            Text(
-                text = preview.take(4).joinToString(" · ") { it.name } +
-                    if (preview.size > 4) "  +${preview.size - 4}" else "",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.inkSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        } else {
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = tr("Tap to add required and optional exercises", "Toca para añadir ejercicios obligatorios y opcionales"),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.inkTertiary
-            )
-        }
     }
 }
 
@@ -547,9 +472,9 @@ fun RoutineDetailScreen(
 
     val routine = wrapper.routine
     val active = remember(wrapper) { wrapper.activeExercises }
-    val (mandatoryExercises, optionalExercises) = remember(active) { active.partition { it.isMandatory } }
-    val target = maxOf(routine.targetExerciseCount, mandatoryExercises.size.coerceAtLeast(1))
-    val optionalRequired = (target - mandatoryExercises.size).coerceAtLeast(0)
+    // The goal can never be lower than the exercises marked as required.
+    val minTarget = wrapper.mandatoryCount.coerceAtLeast(1)
+    val target = maxOf(routine.targetExerciseCount, minTarget)
 
     var showEditRoutineSheet by remember { mutableStateOf(false) }
     var showDeleteRoutineConfirm by remember { mutableStateOf(false) }
@@ -653,55 +578,27 @@ fun RoutineDetailScreen(
         item {
             KovaCard(contentPadding = PaddingValues(18.dp)) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { showEditRoutineSheet = true },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    KovaStatusPill(
-                        text = if (routine.includeInRotation) tr("In rotation", "En rotación habitual") else tr("Extra day (outside rotation)", "Día extra (fuera de rotación)"),
-                        containerColor = if (routine.includeInRotation) colors.accentSoft else colors.surfaceTonal,
-                        contentColor = if (routine.includeInRotation) colors.accentText else colors.inkSecondary
-                    )
-                    Text(
-                        text = tr("Change", "Cambiar"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.inkTertiary
-                    )
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = tr("Exercise goal", "Objetivo de ejercicios"),
+                            text = tr("Exercises per session", "Ejercicios por sesión"),
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.inkPrimary
                         )
-                        Spacer(Modifier.height(3.dp))
-                        val explanation = when {
-                            active.isEmpty() -> tr("Add required or optional exercises", "Añade ejercicios obligatorios u opcionales")
-                            active.size < target ->
-                                tr("${active.size} available · Add ${target - active.size} more or lower your goal", "Tienes ${active.size} ejercicios · añade ${target - active.size} más o baja el objetivo")
-                            optionalRequired == 0 -> tr("Required to finish the day: ${mandatoryExercises.size}", "${mandatoryExercises.size} obligatorios completan el día")
-                            else -> tr("${mandatoryExercises.size} required + $optionalRequired of ${optionalExercises.size} optional", "${mandatoryExercises.size} obligatorios + $optionalRequired de ${optionalExercises.size} opcionales")
+                        if (active.isNotEmpty() && active.size < target) {
+                            Text(
+                                text = tr("This day only has ${active.size}", "Este día solo tiene ${active.size}"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.warning
+                            )
                         }
-                        Text(
-                            text = explanation,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.inkSecondary
-                        )
                     }
                     KovaStepper(
                         value = target,
-                        minValue = mandatoryExercises.size.coerceAtLeast(1),
+                        minValue = minTarget,
                         maxValue = 20,
                         onValueChange = { next ->
                             onUpdateRoutine(routine.copy(targetExerciseCount = next))
@@ -733,58 +630,15 @@ fun RoutineDetailScreen(
             }
         }
 
-        // Mandatory Exercises Section
-        if (mandatoryExercises.isNotEmpty()) {
-            item {
-                KovaSectionHeader(
-                    title = tr("Required (${mandatoryExercises.size})", "Obligatorios (${mandatoryExercises.size})"),
-                    trailing = {
-                        Text(
-                            text = tr("Every session", "Siempre en cada sesión"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.inkTertiary
-                        )
-                    }
-                )
-            }
-            items(mandatoryExercises, key = { it.id }) { ex ->
-                RoutineExerciseRowCard(
-                    exercise = ex,
-                    defaultRestSeconds = defaultRestSeconds,
-                    analytics = analyticsByExerciseId[ex.id],
-                    linkedRoutineNames = linkedRoutineNamesByExerciseId[ex.id].orEmpty(),
-                    onOpenAnalytics = { onOpenExerciseDetail(ex.id) },
-                    onEdit = { editingExercise = ex },
-                    onDelete = { deletingExercise = ex }
-                )
-            }
-        }
-
-        // Optional Exercises Section
-        if (optionalExercises.isNotEmpty()) {
-            item {
-                KovaSectionHeader(
-                    title = tr("Optional (${optionalExercises.size})", "Opcionales (${optionalExercises.size})"),
-                    trailing = {
-                        Text(
-                            text = if (optionalRequired > 0) tr("Choose at least $optionalRequired", "Elige al menos $optionalRequired") else tr("Extras", "Extras"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.inkTertiary
-                        )
-                    }
-                )
-            }
-            items(optionalExercises, key = { it.id }) { ex ->
-                RoutineExerciseRowCard(
-                    exercise = ex,
-                    defaultRestSeconds = defaultRestSeconds,
-                    analytics = analyticsByExerciseId[ex.id],
-                    linkedRoutineNames = linkedRoutineNamesByExerciseId[ex.id].orEmpty(),
-                    onOpenAnalytics = { onOpenExerciseDetail(ex.id) },
-                    onEdit = { editingExercise = ex },
-                    onDelete = { deletingExercise = ex }
-                )
-            }
+        items(active, key = { it.id }) { ex ->
+            RoutineExerciseRowCard(
+                exercise = ex,
+                analytics = analyticsByExerciseId[ex.id],
+                isLinked = linkedRoutineNamesByExerciseId[ex.id].orEmpty().isNotEmpty(),
+                onOpenAnalytics = { onOpenExerciseDetail(ex.id) },
+                onEdit = { editingExercise = ex },
+                onDelete = { deletingExercise = ex }
+            )
         }
 
         if (active.isEmpty()) {
@@ -795,12 +649,6 @@ fun RoutineDetailScreen(
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.inkPrimary
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = tr("Add exercises and mark each as required or optional.", "Añade tus ejercicios y marca cuáles son obligatorios y cuáles son opcionales."),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.inkSecondary
-                    )
                 }
             }
         }
@@ -809,7 +657,7 @@ fun RoutineDetailScreen(
     if (showEditRoutineSheet) {
         RoutineDayEditorSheet(
             existing = routine,
-            minTargetCount = mandatoryExercises.size.coerceAtLeast(1),
+            minTargetCount = minTarget,
             onDismiss = { showEditRoutineSheet = false },
             onSave = { name, colorHex, newTarget, includeInRotation ->
                 onUpdateRoutine(
@@ -920,138 +768,61 @@ fun RoutineDetailScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RoutineExerciseRowCard(
     exercise: Exercise,
-    defaultRestSeconds: Int,
     analytics: ExerciseAnalytics?,
-    linkedRoutineNames: List<String>,
+    isLinked: Boolean,
     onOpenAnalytics: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     val colors = KovaTheme.colors
-    val restSeconds = exercise.defaultRestSeconds ?: defaultRestSeconds
     KovaCard(
         onClick = onOpenAnalytics,
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text(
-                    text = exercise.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.inkPrimary
-                )
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    KovaStatusPill(
-                        text = "${restSeconds}s",
-                        containerColor = colors.surfaceTonal,
-                        contentColor = colors.inkSecondary
+                    Text(
+                        text = exercise.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.inkPrimary,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (linkedRoutineNames.isNotEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(100.dp),
-                            color = colors.accentSoft
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Link,
-                                    contentDescription = tr("Linked", "Unido"),
-                                    tint = colors.accentText,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = linkedRoutineNames.joinToString(" · "),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.accentText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                    if (analytics != null && analytics.points.isNotEmpty()) {
-                        val (pillBg, pillFg) = when (analytics.trend) {
-                            ProgressTrend.NEW_PR -> colors.successSoft to colors.success
-                            ProgressTrend.IMPROVING -> colors.accentSoft to colors.accentText
-                            ProgressTrend.PLATEAU -> colors.warningSoft to colors.warning
-                            ProgressTrend.DIP -> colors.surfaceTonal to colors.inkSecondary
-                            ProgressTrend.BUILDING_HISTORY -> colors.surfaceTonal to colors.inkSecondary
-                        }
-                        KovaStatusPill(
-                            text = analytics.trend.badgeLabel,
-                            containerColor = pillBg,
-                            contentColor = pillFg
-                        )
-                        Text(
-                            text = analytics.points.last().bestSetDescription,
-                            style = MaterialTheme.typography.bodySmall.tabular(),
-                            color = colors.inkSecondary,
-                            modifier = Modifier.align(Alignment.CenterVertically)
-                        )
-                    } else {
-                        Text(
-                            text = tr("No entries yet", "Sin registros aún"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.inkTertiary,
-                            modifier = Modifier.align(Alignment.CenterVertically)
+                    if (isLinked) {
+                        Icon(
+                            imageVector = Icons.Rounded.Link,
+                            contentDescription = tr("Linked", "Unido"),
+                            tint = colors.inkTertiary,
+                            modifier = Modifier.size(15.dp)
                         )
                     }
+                }
+                analytics?.points?.lastOrNull()?.let { last ->
+                    Text(
+                        text = last.bestSetDescription,
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = colors.inkSecondary
+                    )
                 }
             }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onEdit),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = tr("Edit", "Editar"),
-                        tint = colors.inkTertiary,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onDelete),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = tr("Delete", "Eliminar"),
-                        tint = colors.inkTertiary,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = tr("View chart", "Ver gráfica"),
-                    tint = colors.inkTertiary
-                )
+            IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.Edit, tr("Edit", "Editar"), tint = colors.inkTertiary, modifier = Modifier.size(17.dp))
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.DeleteOutline, tr("Delete", "Eliminar"), tint = colors.inkTertiary, modifier = Modifier.size(17.dp))
             }
         }
     }

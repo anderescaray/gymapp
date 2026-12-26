@@ -142,6 +142,14 @@ data class WorkoutSet(
     val completedAtEpochMillis: Long? = null
 )
 
+/** One weigh-in per day. */
+data class BodyWeight(
+    val dateEpochDay: Long,
+    val weightKg: Double
+) {
+    val date: LocalDate get() = LocalDate.ofEpochDay(dateEpochDay)
+}
+
 data class SessionWithSets(
     val session: WorkoutSession,
     val sets: List<WorkoutSet>

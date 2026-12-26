@@ -57,8 +57,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kova.app.domain.logic.DayGoalEvaluator
 import com.kova.app.domain.logic.WeightFormatter
+import com.kova.app.domain.model.BodyWeight
 import com.kova.app.domain.model.WeekStatus
 import com.kova.app.domain.model.WorkoutSession
+import com.kova.app.ui.components.BodyWeightCard
 import com.kova.app.ui.components.KovaCard
 import com.kova.app.ui.components.GuideButton
 import com.kova.app.ui.components.KovaPrimaryButton
@@ -84,7 +86,9 @@ fun TodayScreen(
     onResumeActiveWorkout: () -> Unit,
     onOpenRoutines: () -> Unit,
     onOpenCalendar: () -> Unit,
-    onOpenRoutineDetail: (Long) -> Unit
+    onOpenRoutineDetail: (Long) -> Unit,
+    onSaveBodyWeight: (BodyWeight) -> Unit,
+    onDeleteBodyWeight: (BodyWeight) -> Unit
 ) {
     val colors = KovaTheme.colors
     val today = LocalDate.now()
@@ -437,6 +441,15 @@ fun TodayScreen(
                     }
                 }
             }
+        }
+
+        item {
+            BodyWeightCard(
+                entries = uiState.bodyWeights,
+                unit = uiState.preferences.weightUnit,
+                onSave = onSaveBodyWeight,
+                onDelete = onDeleteBodyWeight
+            )
         }
 
         // Recent Workouts Section

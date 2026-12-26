@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.kova.app.domain.model.BodyWeight
 import com.kova.app.domain.model.Exercise
 import com.kova.app.domain.model.RoutineDay
 import com.kova.app.domain.model.WorkoutSession
@@ -203,6 +204,16 @@ fun WorkoutSession.toEntity() = WorkoutSessionEntity(
     isDayGoalMet = isDayGoalMet,
     sessionNote = sessionNote
 )
+
+@Entity(tableName = "body_weights")
+data class BodyWeightEntity(
+    @PrimaryKey val dateEpochDay: Long,
+    val weightKg: Double
+)
+
+fun BodyWeightEntity.toDomain() = BodyWeight(dateEpochDay = dateEpochDay, weightKg = weightKg)
+
+fun BodyWeight.toEntity() = BodyWeightEntity(dateEpochDay = dateEpochDay, weightKg = weightKg)
 
 fun WorkoutSetEntity.toDomain() = WorkoutSet(
     id = id,

@@ -464,8 +464,8 @@ fun SettingsScreen(
             text = {
                 Text(
                     tr(
-                        "This will delete all routines, exercises and workout history on this phone. You can export a JSON backup first.",
-                        "Se eliminarán todas tus rutinas, ejercicios e historial de entrenamientos en este teléfono. Puedes exportar una copia JSON antes."
+                        "This will delete all routines, exercises, workout history and body weight entries on this phone. You can export a JSON backup first.",
+                        "Se eliminarán todas tus rutinas, ejercicios, historial de entrenamientos y registros de peso corporal en este teléfono. Puedes exportar una copia JSON antes."
                     ),
                     color = colors.inkSecondary
                 )

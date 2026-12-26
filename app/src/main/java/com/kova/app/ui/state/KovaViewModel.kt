@@ -12,6 +12,7 @@ import com.kova.app.domain.logic.LinkableExerciseOption
 import com.kova.app.domain.logic.ProgressAnalyticsEngine
 import com.kova.app.domain.logic.RoutineSuggester
 import com.kova.app.domain.model.AccentPalette
+import com.kova.app.domain.model.BodyWeight
 import com.kova.app.domain.model.CalendarWeekSummary
 import com.kova.app.domain.model.Exercise
 import com.kova.app.domain.model.ExerciseAnalytics
@@ -47,6 +48,7 @@ data class KovaUiState(
     val allExercises: List<Exercise> = emptyList(),
     val allSessions: List<WorkoutSession> = emptyList(),
     val allSets: List<WorkoutSet> = emptyList(),
+    val bodyWeights: List<BodyWeight> = emptyList(),
     val activeSession: SessionWithSets? = null,
     val suggestedRoutine: RoutineDay? = null,
     val currentWeekSummary: CalendarWeekSummary? = null,
@@ -98,7 +100,8 @@ class KovaViewModel(
         repository.allExercisesFlow,
         repository.allSessionsFlow,
         repository.allSetsFlow,
-        cloudSyncProvider.status
+        cloudSyncProvider.status,
+        repository.bodyWeightsFlow
     ) { values ->
         val prefs = values[0] as UserPreferences
         @Suppress("UNCHECKED_CAST")
@@ -114,6 +117,8 @@ class KovaViewModel(
             SessionWithSets(session = active, sets = sets.filter { it.sessionId == active.id })
         }
         val syncStatus = values[5] as CloudSyncStatus
+        @Suppress("UNCHECKED_CAST")
+        val bodyWeights = values[6] as List<BodyWeight>
 
         val today = LocalDate.now()
         val trackingStart = LocalDate.ofEpochDay(prefs.trackingStartEpochDay)
@@ -146,6 +151,7 @@ class KovaViewModel(
             allExercises = allExercises,
             allSessions = sessions,
             allSets = sets,
+            bodyWeights = bodyWeights,
             activeSession = activeSession,
             suggestedRoutine = suggested,
             currentWeekSummary = currentWeek,
@@ -475,6 +481,11 @@ class KovaViewModel(
             showMessage(tr("Workout removed from history", "Sesión eliminada del historial"))
         }
     }
+
+    // --- Body Weight ---
+
+    fun saveBodyWeight(entry: BodyWeight) = viewModelScope.launch { repository.saveBodyWeight(entry) }
+    fun deleteBodyWeight(entry: BodyWeight) = viewModelScope.launch { repository.deleteBodyWeight(entry.dateEpochDay) }
 
     // --- Backup, Cloud & Demo Data ---
 

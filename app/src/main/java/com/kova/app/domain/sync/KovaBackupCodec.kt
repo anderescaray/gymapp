@@ -2,6 +2,7 @@ package com.kova.app.domain.sync
 
 import com.kova.app.tr
 import com.kova.app.domain.model.AccentPalette
+import com.kova.app.domain.model.BodyWeight
 import com.kova.app.domain.model.Exercise
 import com.kova.app.domain.model.RoutineDay
 import com.kova.app.domain.model.ThemeMode
@@ -32,6 +33,11 @@ object KovaBackupCodec {
             put("workoutSets", JSONArray().apply {
                 snapshot.workoutSets.forEach { put(encodeSet(it)) }
             })
+            put("bodyWeights", JSONArray().apply {
+                snapshot.bodyWeights.forEach {
+                    put(JSONObject().put("dateEpochDay", it.dateEpochDay).put("weightKg", it.weightKg))
+                }
+            })
         }
         return root.toString()
     }
@@ -48,6 +54,10 @@ object KovaBackupCodec {
         val exercises = root.getJSONArray("exercises").toList(::decodeExercise)
         val sessions = root.getJSONArray("workoutSessions").toList(::decodeSession)
         val sets = root.getJSONArray("workoutSets").toList(::decodeSet)
+        // Added in schema 3, so older backups do not have it.
+        val bodyWeights = root.optJSONArray("bodyWeights")?.toList {
+            BodyWeight(dateEpochDay = it.getLong("dateEpochDay"), weightKg = it.getDouble("weightKg"))
+        }.orEmpty()
 
         KovaBackupSnapshot(
             schemaVersion = version,
@@ -57,7 +67,8 @@ object KovaBackupCodec {
             routineDays = routines,
             exercises = exercises,
             workoutSessions = sessions,
-            workoutSets = sets
+            workoutSets = sets,
+            bodyWeights = bodyWeights
         )
     }
 
@@ -79,6 +90,10 @@ object KovaBackupCodec {
             snapshot.workoutSets.all { it.sessionId in sessions && (it.exerciseId == null || it.exerciseId in exercises) }
         ) { tr("The backup is missing linked records.", "Faltan registros relacionados en la copia.") }
         java.time.LocalDate.ofEpochDay(snapshot.preferences.trackingStartEpochDay)
+        require(snapshot.bodyWeights.all { it.weightKg.isFinite() && it.weightKg > 0.0 } &&
+            snapshot.bodyWeights.distinctBy { it.dateEpochDay }.size == snapshot.bodyWeights.size
+        ) { tr("The backup contains invalid body weight entries.", "Hay registros de peso corporal inválidos en la copia.") }
+        snapshot.bodyWeights.forEach { it.date }
         snapshot.workoutSessions.forEach { java.time.LocalDate.ofEpochDay(it.dateEpochDay) }
         snapshot.exercises.forEach { it.manualOneRmDateEpochDay?.let(java.time.LocalDate::ofEpochDay) }
     }

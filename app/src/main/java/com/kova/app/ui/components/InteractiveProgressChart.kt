@@ -238,7 +238,7 @@ internal fun findNearestIndex(touchX: Float, width: Float, count: Int): Int {
     return ((touchX / width).coerceIn(0f, 1f) * (count - 1)).roundToInt()
 }
 
-private fun buildSmoothBezierPath(points: List<Offset>): Path {
+internal fun buildSmoothBezierPath(points: List<Offset>): Path {
     val path = Path()
     if (points.isEmpty()) return path
     path.moveTo(points.first().x, points.first().y)

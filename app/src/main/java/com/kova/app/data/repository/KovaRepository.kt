@@ -17,6 +17,7 @@ import com.kova.app.domain.logic.DayGoalEvaluator
 import com.kova.app.domain.logic.ExerciseLinkResolver
 import com.kova.app.domain.logic.ProgressAnalyticsEngine
 import com.kova.app.domain.model.AccentPalette
+import com.kova.app.domain.model.BodyWeight
 import com.kova.app.domain.model.Exercise
 import com.kova.app.domain.model.RoutineDay
 import com.kova.app.domain.model.RoutineWithExercises
@@ -55,6 +56,7 @@ class KovaRepository(
     private val exerciseDao = database.exerciseDao()
     private val sessionDao = database.workoutSessionDao()
     private val setDao = database.workoutSetDao()
+    private val bodyWeightDao = database.bodyWeightDao()
 
     val preferencesFlow: Flow<UserPreferences> = preferencesRepo.preferencesFlow
 
@@ -78,6 +80,9 @@ class KovaRepository(
         .map { list -> list.map { it.toDomain() } }
 
     val allSetsFlow: Flow<List<WorkoutSet>> = setDao.observeAllSets()
+        .map { list -> list.map { it.toDomain() } }
+
+    val bodyWeightsFlow: Flow<List<BodyWeight>> = bodyWeightDao.observeAll()
         .map { list -> list.map { it.toDomain() } }
 
     val activeSessionWithSetsFlow: Flow<SessionWithSets?> = combine(
@@ -530,6 +535,12 @@ class KovaRepository(
         sessionDao.deleteById(sessionId)
     }
 
+    // --- Body Weight ---
+
+    suspend fun saveBodyWeight(entry: BodyWeight) = bodyWeightDao.insert(entry.toEntity())
+
+    suspend fun deleteBodyWeight(dateEpochDay: Long) = bodyWeightDao.deleteByDate(dateEpochDay)
+
     // --- Backup & Demo Data ---
 
     suspend fun buildBackupSnapshot(): KovaBackupSnapshot = database.withTransaction {
@@ -545,7 +556,8 @@ class KovaRepository(
             routineDays = routines,
             exercises = exercises,
             workoutSessions = sessions,
-            workoutSets = sets
+            workoutSets = sets,
+            bodyWeights = bodyWeightDao.getAllOnce().map { it.toDomain() }
         )
     }
 
@@ -565,6 +577,7 @@ class KovaRepository(
         return runCatching {
             withContext(Dispatchers.Default) { KovaBackupCodec.validateForRestore(snapshot) }
             database.withTransaction {
+                bodyWeightDao.deleteAll()
                 setDao.deleteAll()
                 sessionDao.deleteAll()
                 exerciseDao.deleteAll()
@@ -574,6 +587,7 @@ class KovaRepository(
                 exerciseDao.insertAll(snapshot.exercises.map { it.toEntity() })
                 sessionDao.insertAll(snapshot.workoutSessions.map { it.toEntity() })
                 setDao.insertAll(snapshot.workoutSets.map { it.toEntity() })
+                bodyWeightDao.insertAll(snapshot.bodyWeights.map { it.toEntity() })
                 // Roll back Room if writing the preferences fails.
                 preferencesRepo.restorePreferences(snapshot.preferences)
             }
@@ -582,6 +596,7 @@ class KovaRepository(
 
     suspend fun clearAllWorkoutAndRoutineData() {
         database.withTransaction {
+            bodyWeightDao.deleteAll()
             setDao.deleteAll()
             sessionDao.deleteAll()
             exerciseDao.deleteAll()

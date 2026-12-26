@@ -19,7 +19,7 @@
 
 **Log a set.** Copy the weight and reps from your previous session, adjust either number, and mark the set complete. Kova adds up your reps and training volume. The rest timer can start automatically and stay visible over other apps or on the lock screen on supported devices.
 
-**Review your progress.** Open an exercise and drag across the chart to compare sessions. Explore peak weight, reps, volume, and estimated one-rep max (1RM) over the last 6 sessions, the last 12, or your full history. The calendar shows your training days, total time, and routine breakdown for each month. Scroll down to see every training day of the year.
+**Review your progress.** Open an exercise and drag across the chart to compare sessions. Explore peak weight, reps, volume, and estimated one-rep max (1RM) over the last 6 sessions, the last 12, or your full history. The calendar shows your training days, total time, and routine breakdown for each month. Scroll down to see every training day of the year. Log your body weight from Today and see how it changes over time.
 
 ## Make it yours
 
@@ -29,6 +29,6 @@
 
 ## Your data
 
-Kova stores routines, workouts, and preferences on your phone. Export a JSON backup from Settings to keep a copy outside the app. When you import a backup, Kova shows the routine, workout, and set counts before asking you to replace your current data.
+Kova stores routines, workouts, body weight, and preferences on your phone. Export a JSON backup from Settings to keep a copy outside the app. When you import a backup, Kova shows the routine, workout, and set counts before asking you to replace your current data.
 
 Built with Kotlin, Jetpack Compose, Material 3, and Room.

@@ -12,9 +12,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RoutineDayEntity::class,
         ExerciseEntity::class,
         WorkoutSessionEntity::class,
-        WorkoutSetEntity::class
+        WorkoutSetEntity::class,
+        BodyWeightEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class KovaDatabase : RoomDatabase() {
@@ -22,6 +23,7 @@ abstract class KovaDatabase : RoomDatabase() {
     abstract fun exerciseDao(): ExerciseDao
     abstract fun workoutSessionDao(): WorkoutSessionDao
     abstract fun workoutSetDao(): WorkoutSetDao
+    abstract fun bodyWeightDao(): BodyWeightDao
 
     companion object {
         @Volatile
@@ -42,6 +44,14 @@ abstract class KovaDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS body_weights (dateEpochDay INTEGER NOT NULL, weightKg REAL NOT NULL, PRIMARY KEY(dateEpochDay))")
+            }
+        }
+
+        internal val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+
         fun getInstance(context: Context): KovaDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -49,7 +59,7 @@ abstract class KovaDatabase : RoomDatabase() {
                     KovaDatabase::class.java,
                     "kova_gym.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(*MIGRATIONS)
                     .build()
                     .also { instance = it }
             }

@@ -1,12 +1,13 @@
 package com.kova.app.domain.sync
 
+import com.kova.app.domain.model.BodyWeight
 import com.kova.app.domain.model.Exercise
 import com.kova.app.domain.model.RoutineDay
 import com.kova.app.domain.model.UserPreferences
 import com.kova.app.domain.model.WorkoutSession
 import com.kova.app.domain.model.WorkoutSet
 
-const val KOVA_BACKUP_SCHEMA_VERSION = 2
+const val KOVA_BACKUP_SCHEMA_VERSION = 3
 
 data class KovaBackupSnapshot(
     val schemaVersion: Int = KOVA_BACKUP_SCHEMA_VERSION,
@@ -16,5 +17,6 @@ data class KovaBackupSnapshot(
     val routineDays: List<RoutineDay>,
     val exercises: List<Exercise>,
     val workoutSessions: List<WorkoutSession>,
-    val workoutSets: List<WorkoutSet>
+    val workoutSets: List<WorkoutSet>,
+    val bodyWeights: List<BodyWeight> = emptyList()
 )

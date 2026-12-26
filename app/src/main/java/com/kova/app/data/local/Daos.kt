@@ -165,3 +165,24 @@ interface WorkoutSetDao {
     @Query("DELETE FROM workout_sets")
     suspend fun deleteAll()
 }
+
+@Dao
+interface BodyWeightDao {
+    @Query("SELECT * FROM body_weights ORDER BY dateEpochDay ASC")
+    fun observeAll(): Flow<List<BodyWeightEntity>>
+
+    @Query("SELECT * FROM body_weights ORDER BY dateEpochDay ASC")
+    suspend fun getAllOnce(): List<BodyWeightEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: BodyWeightEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<BodyWeightEntity>)
+
+    @Query("DELETE FROM body_weights WHERE dateEpochDay = :dateEpochDay")
+    suspend fun deleteByDate(dateEpochDay: Long)
+
+    @Query("DELETE FROM body_weights")
+    suspend fun deleteAll()
+}
