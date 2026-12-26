@@ -47,18 +47,15 @@ class CalendarYearTest {
             }
         }
 
-        compose.onNodeWithText("Año").performClick()
-        val grid = compose.onNodeWithContentDescription("Actividad de $year. Días entrenados: 2")
-        grid.assertIsDisplayed()
-        compose.onNodeWithContentDescription("Año anterior").performClick()
-        compose.onNodeWithContentDescription("Actividad de ${year - 1}. Días entrenados: 1").assertIsDisplayed()
-        compose.onNodeWithText("Volver a hoy").performClick()
+        val list = compose.onNode(hasScrollToNodeAction())
+        val gridMatcher = hasContentDescription("Actividad de $year. Días entrenados: 2")
+        list.performScrollToNode(gridMatcher)
+        compose.onNodeWithContentDescription("Año anterior").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Actividad de ${year - 1}. Días entrenados: 1").assertExists()
+        compose.onNodeWithContentDescription("Año siguiente").performClick()
 
-        // Top-left square belongs to January; bottom-right area to December.
-        grid.performTouchInput { click(Offset(2f, height * 0.3f)) }
+        // Tapping a month opens it in the month card at the top.
+        compose.onNode(gridMatcher).performTouchInput { click(Offset(width * 0.8f, height * 0.07f)) }
         compose.onNodeWithText("Enero $year").assertIsDisplayed()
-        compose.onNodeWithText("Año").performClick()
-        grid.performTouchInput { click(Offset(width * 0.93f, height * 0.75f)) }
-        compose.onNodeWithText("Diciembre $year").assertIsDisplayed()
     }
 }

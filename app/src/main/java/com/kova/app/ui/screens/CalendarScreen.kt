@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,10 +62,9 @@ import com.kova.app.domain.model.WeightUnit
 import com.kova.app.domain.model.WorkoutSession
 import com.kova.app.domain.model.WorkoutSet
 import com.kova.app.ui.components.KovaCard
-import com.kova.app.ui.components.KovaSegmentedControl
 import com.kova.app.ui.components.KovaStatusPill
 import com.kova.app.ui.components.KovaStepper
-import com.kova.app.ui.components.YearActivityGrid
+import com.kova.app.ui.components.YearActivityCard
 import com.kova.app.ui.components.parseHexColor
 import com.kova.app.ui.state.KovaUiState
 import com.kova.app.ui.theme.KovaTheme
@@ -72,6 +73,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import com.kova.app.appLocale
+import kotlinx.coroutines.launch
 
 private val monthHeaderFormatter get() = DateTimeFormatter.ofPattern("MMMM yyyy", appLocale)
 private val dayDetailFormatter get() = DateTimeFormatter.ofPattern(tr("EEEE, MMMM d", "EEEE, d 'de' MMMM"), appLocale)
@@ -86,8 +88,10 @@ fun CalendarScreen(
     val colors = KovaTheme.colors
     val today = LocalDate.now()
     var displayedMonth by remember { mutableStateOf(YearMonth.from(today)) }
-    var showYear by remember { mutableStateOf(false) }
+    var displayedYear by remember { mutableStateOf(today.year) }
     var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
     val trackingStart = remember(uiState.preferences.trackingStartEpochDay) {
         LocalDate.ofEpochDay(uiState.preferences.trackingStartEpochDay)
@@ -104,26 +108,23 @@ fun CalendarScreen(
             today = today
         )
     }
-    val periodSessions = remember(displayedMonth, showYear, finishedSessions) {
-        finishedSessions.filter {
-            if (showYear) it.date.year == displayedMonth.year else YearMonth.from(it.date) == displayedMonth
-        }
+    val monthly = remember(displayedMonth, finishedSessions) {
+        finishedSessions.filter { YearMonth.from(it.date) == displayedMonth }
     }
     val trainedDates = remember(finishedSessions) { finishedSessions.map { it.date }.toSet() }
-    val pageMonths = if (showYear) 12L else 1L
-    val showsToday = if (showYear) displayedMonth.year == today.year else displayedMonth == YearMonth.from(today)
-    val trainedDays = remember(periodSessions) { periodSessions.distinctBy { it.dateEpochDay }.size }
-    val minutes = remember(periodSessions) {
-        periodSessions.sumOf {
+    val trainedDays = remember(monthly) { monthly.distinctBy { it.dateEpochDay }.size }
+    val minutes = remember(monthly) {
+        monthly.sumOf {
             ((it.finishedAtEpochMillis ?: it.startedAtEpochMillis) - it.startedAtEpochMillis).coerceAtLeast(0L)
         } / 60_000L
     }
-    val distribution = remember(periodSessions) {
-        periodSessions.groupBy { it.routineDayNameSnapshot to it.routineColorHexSnapshot }
+    val distribution = remember(monthly) {
+        monthly.groupBy { it.routineDayNameSnapshot to it.routineColorHexSnapshot }
             .entries.sortedByDescending { it.value.size }
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .background(colors.canvas)
@@ -177,18 +178,10 @@ fun CalendarScreen(
             }
         }
 
-        // Month or year summary
+        // Month summary and weekly goals
         item {
             KovaCard(contentPadding = PaddingValues(16.dp)) {
-                KovaSegmentedControl(
-                    options = listOf(false, true),
-                    selectedOption = showYear,
-                    labelProvider = { if (it) tr("Year", "Año") else tr("Month", "Mes") },
-                    onSelect = { showYear = it }
-                )
-                Spacer(Modifier.height(14.dp))
-
-                // Period Navigation Row
+                // Month Navigation Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -199,12 +192,12 @@ fun CalendarScreen(
                             .size(44.dp)
                             .clip(CircleShape)
                             .background(colors.surfaceTonal)
-                            .clickable { displayedMonth = displayedMonth.minusMonths(pageMonths) },
+                            .clickable { displayedMonth = displayedMonth.minusMonths(1) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                            contentDescription = if (showYear) tr("Previous year", "Año anterior") else tr("Previous month", "Mes anterior"),
+                            contentDescription = tr("Previous month", "Mes anterior"),
                             tint = colors.inkPrimary
                         )
                     }
@@ -212,12 +205,11 @@ fun CalendarScreen(
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             textAlign = TextAlign.Center,
-                            text = if (showYear) "${displayedMonth.year}"
-                                else displayedMonth.format(monthHeaderFormatter).replaceFirstChar { it.uppercase() },
+                            text = displayedMonth.format(monthHeaderFormatter).replaceFirstChar { it.uppercase() },
                             style = MaterialTheme.typography.titleLarge,
                             color = colors.inkPrimary
                         )
-                        if (!showsToday) {
+                        if (displayedMonth != YearMonth.from(today)) {
                             Text(
                                 text = tr("Back to today", "Volver a hoy"),
                                 style = MaterialTheme.typography.labelSmall,
@@ -234,12 +226,12 @@ fun CalendarScreen(
                             .size(44.dp)
                             .clip(CircleShape)
                             .background(colors.surfaceTonal)
-                            .clickable { displayedMonth = displayedMonth.plusMonths(pageMonths) },
+                            .clickable { displayedMonth = displayedMonth.plusMonths(1) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = if (showYear) tr("Next year", "Año siguiente") else tr("Next month", "Mes siguiente"),
+                            contentDescription = tr("Next month", "Mes siguiente"),
                             tint = colors.inkPrimary
                         )
                     }
@@ -249,83 +241,63 @@ fun CalendarScreen(
 
                 Row(Modifier.fillMaxWidth()) {
                     CalendarStatChip("$trainedDays", tr("Days", "Días"), colors.accentText, Modifier.weight(1f))
-                    CalendarStatChip("${periodSessions.size}", tr("Sessions", "Sesiones"), colors.inkPrimary, Modifier.weight(1f))
+                    CalendarStatChip("${monthly.size}", tr("Sessions", "Sesiones"), colors.inkPrimary, Modifier.weight(1f))
                     CalendarStatChip(
                         if (minutes < 60) "$minutes min" else "${minutes / 60}h ${minutes % 60}m",
                         tr("Time", "Tiempo"), colors.inkPrimary, Modifier.weight(1.35f)
                     )
                 }
                 Spacer(Modifier.height(18.dp))
-                if (showYear) {
-                    YearActivityGrid(
-                        year = displayedMonth.year,
-                        trainedDates = trainedDates,
-                        today = today,
-                        onSelectMonth = {
-                            displayedMonth = it
-                            showYear = false
-                        }
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = tr("Tap a month to open it", "Toca un mes para abrirlo"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.inkSecondary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else {
-                    // Weekday Column Headers + Weekly Status Column
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        tr("MTWTFSS", "LMXJVSD").map { it.toString() }.forEach { d ->
-                            Text(
-                                text = d,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.inkTertiary,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                // Weekday Column Headers + Weekly Status Column
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tr("MTWTFSS", "LMXJVSD").map { it.toString() }.forEach { d ->
                         Text(
-                            text = tr("GOAL", "OBJ"),
+                            text = d,
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.inkTertiary,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.width(44.dp)
+                            modifier = Modifier.weight(1f)
                         )
                     }
+                    Text(
+                        text = tr("GOAL", "OBJ"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.inkTertiary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.width(44.dp)
+                    )
+                }
 
-                    Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(8.dp))
 
-                    // Week Rows (Mon-Sun)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        weeks.forEach { week ->
-                            CalendarWeekBandRow(
-                                week = week,
-                                onTapDay = { cell ->
-                                    if (cell.hasWorkout) selectedDate = cell.date
-                                }
-                            )
-                        }
+                // Week Rows (Mon-Sun)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    weeks.forEach { week ->
+                        CalendarWeekBandRow(
+                            week = week,
+                            onTapDay = { cell ->
+                                if (cell.hasWorkout) selectedDate = cell.date
+                            }
+                        )
                     }
+                }
 
-                    Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(14.dp))
 
-                    // Clean Color Legend
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LegendDot(color = colors.success, label = tr("Met", "Cumplida"))
-                        LegendDot(color = colors.warning, label = tr("Missed", "No lograda"))
-                        LegendDot(color = colors.accentText, label = tr("Ongoing", "En curso"))
-                    }
+                // Clean Color Legend
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LegendDot(color = colors.success, label = tr("Met", "Cumplida"))
+                    LegendDot(color = colors.warning, label = tr("Missed", "No lograda"))
+                    LegendDot(color = colors.accentText, label = tr("Ongoing", "En curso"))
                 }
             }
         }
@@ -378,6 +350,20 @@ fun CalendarScreen(
                     )
                 }
             }
+        }
+
+        // Full year, below everything else
+        item {
+            YearActivityCard(
+                year = displayedYear,
+                trainedDates = trainedDates,
+                today = today,
+                onSelectYear = { displayedYear = it },
+                onSelectMonth = {
+                    displayedMonth = it
+                    scope.launch { listState.animateScrollToItem(0) }
+                }
+            )
         }
     }
 
